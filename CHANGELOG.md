@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-04)
 
 - Support languages other than English (#4). Configure the locales to compile in
   with `config :date_time_parser, locales: [:en, :fr, :de]`, and limit a call to
