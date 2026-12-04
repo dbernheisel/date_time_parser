@@ -85,7 +85,7 @@ iex> DateTimeParser.parse("2019-03-11T22:30:00.234+00:00")
 iex> DateTimeParser.parse_date("2034-01-13")
 {:ok, ~D[2034-01-13]}
 
-iex> DateTimeParser.parse_date("01/01.3.07")
+iex> DateTimeParser.parse_date("01/01/2017")
 {:ok, ~D[2017-01-01]}
 
 iex> DateTimeParser.parse_datetime("1564154204")

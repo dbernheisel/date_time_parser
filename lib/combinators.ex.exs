@@ -84,13 +84,17 @@ defmodule DateTimeParser.Combinators do
     end)
     |> ascii_char()
 
-  timezone =
+  defcombinatorp(
+    :timezone,
     choice([
       utc_plus_offset,
       utc,
       offset,
       timezone_abbreviation
     ])
+  )
+
+  timezone = parsec(:timezone)
 
   ## TIME
 
@@ -154,15 +158,19 @@ defmodule DateTimeParser.Combinators do
     |> unwrap_and_tag(:am_pm)
     |> label("am or pm")
 
-  time =
+  defcombinatorp(
+    :time,
     choice([
       hour_minute_second,
       hour_minute |> lookahead_not(time_separator)
     ])
     |> concat(space_separator |> optional() |> ignore())
     |> concat(am_pm |> optional())
+  )
 
-  defparsec(:parse_time, time, inline: true)
+  time = parsec(:time)
+
+  defparsec(:parse_time, time)
 
   ## DATE
 
@@ -197,21 +205,30 @@ defmodule DateTimeParser.Combinators do
                     |> Enum.map(&string/1)
   @date_separator [",", ".", "/", "-", " "]
 
-  year4 =
+  defcombinatorp(
+    :year4,
     [?0..?9]
     |> ascii_char()
     |> times(4)
     |> tag(:year)
     |> label("4 digit year")
+  )
 
-  year =
+  year4 = parsec(:year4)
+
+  defcombinatorp(
+    :year,
     [?0..?9]
     |> ascii_char()
     |> times(max: 4, min: 2)
     |> tag(:year)
     |> label("2 or 4 digit year")
+  )
 
-  vocal_month =
+  year = parsec(:year)
+
+  defcombinatorp(
+    :vocal_month,
     @months_map
     |> Map.keys()
     |> Enum.sort_by(&byte_size/1)
@@ -222,6 +239,9 @@ defmodule DateTimeParser.Combinators do
     |> map(:vocal_month_to_numeric_month)
     |> unwrap_and_tag(:month)
     |> label("word month either fully spelled or 3-letter abbreviation")
+  )
+
+  vocal_month = parsec(:vocal_month)
 
   numeric_month2 =
     ~w(01 02 03 04 05 06 07 08 09 10 11 12)
@@ -260,12 +280,16 @@ defmodule DateTimeParser.Combinators do
     |> choice()
     |> lookahead_not(integer(1))
 
-  day =
+  defcombinatorp(
+    :day,
     choice([day2, day1])
     |> concat(ordinal_suffix |> optional())
     |> map(:to_integer)
     |> unwrap_and_tag(:day)
     |> label("numeric day from 01-31")
+  )
+
+  day = parsec(:day)
 
   date_separator =
     @date_separator
@@ -274,7 +298,9 @@ defmodule DateTimeParser.Combinators do
     |> ignore()
     |> label("date separator")
 
-  month = choice([numeric_month, vocal_month])
+  defcombinatorp(:month, choice([numeric_month, vocal_month]))
+
+  month = parsec(:month)
 
   month_day =
     month
@@ -323,7 +349,8 @@ defmodule DateTimeParser.Combinators do
     |> concat(date_separator |> optional())
     |> concat(year)
 
-  formal_date =
+  defcombinatorp(
+    :formal_date,
     choice([
       day_long_month_year,
       day_month_year4,
@@ -334,8 +361,12 @@ defmodule DateTimeParser.Combinators do
       month_day,
       day_month
     ])
+  )
 
-  us_date =
+  formal_date = parsec(:formal_date)
+
+  defcombinatorp(
+    :us_date,
     choice([
       day_long_month_year,
       year4_month_day,
@@ -346,13 +377,20 @@ defmodule DateTimeParser.Combinators do
       month_day,
       day_month
     ])
+  )
 
-  vocal_day =
+  us_date = parsec(:us_date)
+
+  defcombinatorp(
+    :vocal_day,
     (@vocal_days_long ++ @vocal_days_short)
     |> choice()
     |> unwrap_and_tag(:vocal_day)
     |> label("vocal day spelled out")
     |> concat(space_separator |> optional() |> ignore())
+  )
+
+  vocal_day = parsec(:vocal_day)
 
   defparsec(
     :parse_date,
@@ -377,7 +415,8 @@ defmodule DateTimeParser.Combinators do
     |> Enum.map(&string/1)
     |> choice()
 
-  vocal_month_day_time_year =
+  defcombinatorp(
+    :vocal_month_day_time_year,
     vocal_month
     |> concat(space_separator |> ignore())
     |> concat(day)
@@ -385,6 +424,9 @@ defmodule DateTimeParser.Combinators do
     |> concat(time)
     |> concat(space_separator |> optional() |> ignore())
     |> concat(year4)
+  )
+
+  vocal_month_day_time_year = parsec(:vocal_month_day_time_year)
 
   formal_date_time =
     formal_date

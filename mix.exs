@@ -9,20 +9,19 @@ defmodule DateTimeParser.MixProject do
       version: @version,
       homepage_url: "https://hexdocs.pm/date_time_parser",
       source_url: "https://github.com/dbernheisel/date_time_parser",
-      elixir: ">= 1.12.0",
+      elixir: ">= 1.15.0",
       elixirc_paths: elixirc_paths(Mix.env()),
       aliases: aliases(),
       package: package(),
       docs: docs(),
       start_permanent: Mix.env() == :prod,
-      preferred_cli_env: [
-        tests: :test,
-        benchmark: :bench,
-        profile: :bench
-      ],
       deps: deps(),
       description: "Parse a string into DateTime, NaiveDateTime, Time, or Date struct."
     ]
+  end
+
+  def cli do
+    [preferred_envs: [tests: :test, benchmark: :bench, profile: :bench]]
   end
 
   def application do
@@ -96,6 +95,7 @@ defmodule DateTimeParser.MixProject do
       "compile.nimble": [
         "cmd rm -f lib/combinators.ex",
         "nimble_parsec.compile lib/combinators.ex.exs",
+        &silence_unused_parsec_errors/1,
         "compile"
       ],
       tests: tests(),
@@ -106,6 +106,21 @@ defmodule DateTimeParser.MixProject do
         "cmd ruby bench/rails.rb"
       ]
     ]
+  end
+
+  # NimbleParsec marks the code it generates for `parsec/1` calls as
+  # `generated: true`, but that annotation is lost when the code is written out
+  # as source with `nimble_parsec.compile`. Where the failure branch discards the
+  # error, the bound `error` variable then warns as unused.
+  defp silence_unused_parsec_errors(_args) do
+    path = "lib/combinators.ex"
+
+    source =
+      path
+      |> File.read!()
+      |> String.replace(~r/= error ->\n(?!\s*error\n)/, "= _error ->\n")
+
+    File.write!(path, source)
   end
 
   defp add_if(commands, command, true), do: commands ++ [command]

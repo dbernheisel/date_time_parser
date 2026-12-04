@@ -10,5 +10,5 @@ write_examples = fn
     Recorder.write_results()
 end
 
-if Version.match?(System.version(), ">= 1.8.0"), do: ExUnit.after_suite(write_examples)
+ExUnit.after_suite(write_examples)
 ExUnit.start()
