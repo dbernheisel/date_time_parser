@@ -1,6 +1,6 @@
 # Changelog
 
-## unreleased
+## 1.4.0 (2026-12-04)
 
 - Require Elixir 1.15 or later.
 - Speed up compilation by sharing NimbleParsec combinators instead of inlining

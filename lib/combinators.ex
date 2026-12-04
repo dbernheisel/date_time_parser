@@ -1,5 +1,5 @@
 # Generated from lib/combinators.ex.exs, do not edit.
-# Generated at 2026-12-04 16:13:26Z.
+# Generated at 2026-12-04 17:15:31Z.
 
 defmodule DateTimeParser.Combinators do
   @moduledoc false

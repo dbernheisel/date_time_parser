@@ -1,6 +1,6 @@
 defmodule DateTimeParser.MixProject do
   use Mix.Project
-  @version "1.3.0"
+  @version "1.4.0"
 
   def project do
     [
