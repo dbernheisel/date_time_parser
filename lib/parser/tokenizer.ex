@@ -11,21 +11,16 @@ defmodule DateTimeParser.Parser.Tokenizer do
   @behaviour DateTimeParser.Parser
 
   alias DateTimeParser.Parser
-  alias DateTimeParser.Vocabulary
 
   @impl DateTimeParser.Parser
-  def preflight(%{string: string, context: context, opts: opts} = parser) do
-    us? = String.contains?(string, "/") and month_first?(opts)
+  def preflight(%{string: string, context: context} = parser) do
+    us? = String.contains?(string, "/") and Parser.date_order(parser) == :mdy
     {:ok, %{parser | mod: get_token_parser(context, us?)}}
   end
 
   @impl DateTimeParser.Parser
   def parse(_parser) do
     raise DateTimeParser.ParseError, "Cannot parse with DateTimeParser.Parser.Tokenizer"
-  end
-
-  defp month_first?(opts) do
-    (opts[:date_order] || Vocabulary.date_order(opts[:locales] || Vocabulary.locales())) == :mdy
   end
 
   defp get_token_parser(:datetime, true), do: Parser.DateTimeUS

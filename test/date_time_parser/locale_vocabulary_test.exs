@@ -78,10 +78,19 @@ defmodule DateTimeParser.LocaleVocabularyTest do
       end
 
       test "reads numeric dates in #{data.date_order} order" do
-        expected = if unquote(data.date_order) == :mdy, do: ~D[2020-04-08], else: ~D[2020-08-04]
+        # With a 4-digit year last, only month first differs; with a 2-digit year, every order does.
+        {expected, expected_2_digit_year} =
+          case unquote(data.date_order) do
+            :mdy -> {~D[2020-04-08], ~D[2020-04-08]}
+            :dmy -> {~D[2020-08-04], ~D[2020-08-04]}
+            :ymd -> {~D[2020-08-04], ~D[2004-08-20]}
+          end
 
         assert DateTimeParser.parse_date("04/08/2020", locales: [unquote(locale)]) ==
                  {:ok, expected}
+
+        assert DateTimeParser.parse_date("04/08/20", locales: [unquote(locale)]) ==
+                 {:ok, expected_2_digit_year}
       end
     end
   end

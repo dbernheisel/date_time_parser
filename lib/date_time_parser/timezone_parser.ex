@@ -1,16 +1,11 @@
 defmodule DateTimeParser.TimezoneParser do
   @moduledoc false
-  @sources [
-    "priv/tzdata2022g/africa",
-    "priv/tzdata2022g/antarctica",
-    "priv/tzdata2022g/asia",
-    "priv/tzdata2022g/australasia",
-    "priv/tzdata2022g/etcetera",
-    "priv/tzdata2022g/europe",
-    "priv/tzdata2022g/northamerica",
-    "priv/tzdata2022g/southamerica",
-    "priv/tzdata2022g/backward"
-  ]
+  # The IANA time zone database release in priv/, from https://www.iana.org/time-zones. To update
+  # it, replace these files with the same ones from the new release, and change the version here.
+  @version "2026f"
+  @sources for file <- ~w[africa antarctica asia australasia etcetera europe northamerica
+                          southamerica backward],
+               do: "priv/tzdata#{@version}/#{file}"
   for source <- @sources, do: @external_resource(source)
 
   defmodule Zone do
@@ -98,12 +93,13 @@ defmodule DateTimeParser.TimezoneParser do
     until = to_dt(until) || @max
     rule_name = clean(rule)
     zone_rules = find_rules(meta[:rules], rule_name, from, until)
-    format = clean(format)
     utc_time = utcoff |> clean() |> to_time()
+    utc_offset_sec = to_seconds_after_midnight(utc_time)
+    format = format |> clean() |> expand_numeric_format(utc_offset_sec, zone_rules)
 
     zone = %Zone{
       name: clean(name),
-      utc_offset_sec: to_seconds_after_midnight(utc_time),
+      utc_offset_sec: utc_offset_sec,
       utc_offset_hrs: to_offset(utc_time),
       abbreviations:
         zone_rules
@@ -124,7 +120,7 @@ defmodule DateTimeParser.TimezoneParser do
     line = remove_comments(line)
 
     [name, from_year, to_year, _, mon, on, at, save, letter] =
-      String.split(line, ~r/\t/, parts: 9)
+      String.split(line, ~r/\s+/, trim: true, parts: 9)
 
     from_ndt = to_dt([clean(from_year), clean(mon), clean(on), clean(at)])
 
@@ -179,6 +175,35 @@ defmodule DateTimeParser.TimezoneParser do
 
       %Zone{} = last_zone = meta[:last] ->
         parse(["Zone\t#{last_zone.name}\t" <> line | rest], meta)
+    end
+  end
+
+  # Since 2024b, a zone without a customary abbreviation has the format %z, its UTC offset, where
+  # earlier releases wrote the offset out: "+03", or "+03/+04" for standard and daylight time.
+  # Expand it to that, so the abbreviations are the same as before.
+  defp expand_numeric_format("%z", utc_offset_sec, rules) do
+    saves = for %{save: save} <- rules, save not in [nil, 0], uniq: true, do: save
+
+    case saves do
+      [] ->
+        format_offset(utc_offset_sec)
+
+      saves ->
+        format_offset(utc_offset_sec) <> "/" <> format_offset(utc_offset_sec + Enum.max(saves))
+    end
+  end
+
+  defp expand_numeric_format(format, _utc_offset_sec, _rules), do: format
+
+  # ±hh, or ±hhmm when the offset isn't a whole number of hours, as tzdata's %z writes it.
+  defp format_offset(seconds) do
+    sign = if seconds < 0, do: "-", else: "+"
+    minutes = div(abs(seconds), 60)
+    hours = minutes |> div(60) |> Integer.to_string() |> String.pad_leading(2, "0")
+
+    case rem(minutes, 60) do
+      0 -> sign <> hours
+      minutes -> sign <> hours <> String.pad_leading(Integer.to_string(minutes), 2, "0")
     end
   end
 
@@ -276,20 +301,25 @@ defmodule DateTimeParser.TimezoneParser do
     {year, ""} = Integer.parse(year)
     month = short_month_to_n(month)
     date = handle_kday(year, month, day)
+    # A time may end in a suffix: w (wall clock, the default), s (standard time), or u, g or z
+    # (UTC), as in "2:00s" or "0:31:13u".
+    {time, utc?} =
+      case String.split_at(time, -1) do
+        {time, suffix} when suffix in ["u", "g", "z"] -> {time, true}
+        {time, suffix} when suffix in ["w", "s"] -> {time, false}
+        _ -> {time, false}
+      end
+
     [hour, minute | second] = String.split(time, ":", parts: 3, trim: true)
+    {hour, ""} = Integer.parse(hour)
+    {minute, ""} = Integer.parse(minute)
 
     {second, ""} =
       if Enum.any?(second), do: second |> List.first() |> Integer.parse(), else: {0, ""}
 
-    {hour, ""} = Integer.parse(hour)
-
-    case Integer.parse(minute) do
-      {minute, "u"} ->
-        DateTime.new!(date, Time.new!(hour, minute, second), "Etc/UTC")
-
-      {minute, note} when note in ["", "s"] ->
-        NaiveDateTime.new!(date, Time.new!(hour, minute, second))
-    end
+    if utc?,
+      do: DateTime.new!(date, Time.new!(hour, minute, second), "Etc/UTC"),
+      else: NaiveDateTime.new!(date, Time.new!(hour, minute, second))
   end
 
   defp handle_kday(year, month, "last" <> day) do

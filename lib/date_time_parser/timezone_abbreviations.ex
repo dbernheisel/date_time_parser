@@ -78,7 +78,7 @@ defmodule DateTimeParser.TimezoneAbbreviations do
     "-01" => "Etc/GMT+1",
     "-01/+00" => "Atlantic/Azores",
     "-02" => "Etc/GMT+2",
-    "-02/-01" => "Europe/Lisbon",
+    "-02/-01" => "America/Nuuk",
     "-03" => "Etc/GMT+3",
     "-03/-02" => "America/Buenos_Aires",
     "-04" => "Etc/GMT+4",
@@ -313,7 +313,8 @@ defmodule DateTimeParser.TimezoneAbbreviations do
     name = tz_preferences[abbreviation]
 
     Enum.filter(zones(), fn candidate_zone ->
-      (abbreviation in candidate_zone.abbreviations || candidate_zone.name == name) &&
+      (abbreviation in candidate_zone.abbreviations || candidate_zone.name == name ||
+         name in candidate_zone.aliases) &&
         within_rule_timespan(candidate_zone.from, candidate_zone.until, date)
     end)
   end

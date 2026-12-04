@@ -141,6 +141,22 @@ defmodule DateTimeParser.LocalesTest do
                DateTimeParser.parse("04/08/2020 10:00", date_order: :dmy)
     end
 
+    test "reads 2-digit years in the chosen order" do
+      assert {:ok, ~D[2020-08-04]} = DateTimeParser.parse_date("04/08/20", date_order: :dmy)
+      assert {:ok, ~D[2020-04-08]} = DateTimeParser.parse_date("04/08/20", date_order: :mdy)
+      assert {:ok, ~D[2004-08-20]} = DateTimeParser.parse_date("04/08/20", date_order: :ymd)
+      assert {:ok, ~D[2020-08-04]} = DateTimeParser.parse_date("04-08-20", date_order: :dmy)
+      assert {:ok, ~D[2020-08-04]} = DateTimeParser.parse_date("04.08.20", locales: [:de])
+
+      assert {:ok, ~N[2020-08-04 10:30:00]} =
+               DateTimeParser.parse_datetime("04/08/20 10:30", locales: [:fr])
+    end
+
+    test "keeps the leading zero of a 2-digit year" do
+      assert {:ok, ~D[2004-08-20]} = DateTimeParser.parse_date("04-08-20")
+      assert {:ok, ~D[2008-04-05]} = DateTimeParser.parse_date("04/05/08")
+    end
+
     test "still reads a date that only fits the other order" do
       assert {:ok, ~D[2020-08-13]} = DateTimeParser.parse_date("08/13/2020", date_order: :dmy)
       assert {:ok, ~D[2020-08-13]} = DateTimeParser.parse_date("13/08/2020", date_order: :mdy)

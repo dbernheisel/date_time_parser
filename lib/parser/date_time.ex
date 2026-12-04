@@ -1,7 +1,8 @@
 defmodule DateTimeParser.Parser.DateTime do
   @moduledoc """
   Tokenizes the string for both date and time formats. This prioritizes the international standard
-  for representing dates.
+  for representing dates, reading the day first when the date order is `:dmy` (see the
+  `:date_order` option).
   """
   @behaviour DateTimeParser.Parser
   alias DateTimeParser.Combinators
@@ -13,7 +14,12 @@ defmodule DateTimeParser.Parser.DateTime do
 
   @impl DateTimeParser.Parser
   def parse(%{string: string} = parser) do
-    case Combinators.parse_datetime(string, DateTimeParser.Parser.combinator_opts(parser)) do
+    parse =
+      if DateTimeParser.Parser.date_order(parser) == :dmy,
+        do: &Combinators.parse_datetime_dmy/2,
+        else: &Combinators.parse_datetime/2
+
+    case parse.(string, DateTimeParser.Parser.combinator_opts(parser)) do
       {:ok, tokens, _, _, _, _} -> from_tokens(parser, tokens)
       _ -> {:error, :failed_to_parse}
     end

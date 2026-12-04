@@ -66,12 +66,14 @@ defmodule DateTimeParser.Formatters do
       |> Map.get(:year)
       |> Integer.digits()
 
+    # Interpolate the 2-digit string, not the integer, so that "04" is 2004 rather than 204.
+    two_digits = parsed_2yr
     parsed_2yr = String.to_integer(parsed_2yr)
     current_2yr = String.to_integer("#{current_decade}#{current_year}")
 
     cond do
       parsed_2yr < 50 && current_2yr < 50 ->
-        "#{current_millenia}#{current_century}#{parsed_2yr}"
+        "#{current_millenia}#{current_century}#{two_digits}"
 
       parsed_2yr < 50 && current_2yr >= 50 ->
         [_parsed_millenia, parsed_century] =
@@ -80,7 +82,7 @@ defmodule DateTimeParser.Formatters do
           |> Kernel.+(1)
           |> Integer.digits()
 
-        "#{current_millenia}#{parsed_century}#{parsed_2yr}"
+        "#{current_millenia}#{parsed_century}#{two_digits}"
 
       parsed_2yr >= 50 && current_2yr < 50 ->
         [parsed_millenia, parsed_century] =
@@ -89,10 +91,10 @@ defmodule DateTimeParser.Formatters do
           |> Kernel.-(1)
           |> Integer.digits()
 
-        "#{parsed_millenia}#{parsed_century}#{parsed_2yr}"
+        "#{parsed_millenia}#{parsed_century}#{two_digits}"
 
       parsed_2yr >= 50 && current_2yr >= 50 ->
-        "#{current_millenia}#{current_century}#{parsed_2yr}"
+        "#{current_millenia}#{current_century}#{two_digits}"
     end
   end
 

@@ -105,6 +105,14 @@ defmodule DateTimeParser.Parser do
   defp to_parser_mod(mod), do: mod
 
   @doc false
+  # The order to read an ambiguous numeric date in: the :date_order option, or else the date order
+  # of the first locale.
+  def date_order(%__MODULE__{opts: opts}) do
+    opts[:date_order] ||
+      DateTimeParser.Vocabulary.date_order(opts[:locales] || DateTimeParser.Vocabulary.locales())
+  end
+
+  @doc false
   # Options for the DateTimeParser.Combinators parsers, carrying the locales to read words in.
   def combinator_opts(%__MODULE__{opts: opts}) do
     [context: %{locales: opts[:locales] || DateTimeParser.Vocabulary.locales()}]

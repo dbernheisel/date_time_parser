@@ -8,15 +8,24 @@
   from CLDR data, along with their regional locales such as `:"en-GB"` and
   `:"fr-CA"`. The first locale decides the order of numeric dates with slashes.
 - Add the `:date_order` option (`:mdy`, `:dmy` or `:ymd`) to choose the order of
-  numeric dates with slashes, such as `"04/08/2020"`.
+  numeric dates with slashes, such as `"04/08/2020"`. When the order is day
+  first, from the option or the first locale, every numeric date is read day
+  first, including those with 2-digit years such as `"04/08/20"`.
 - Support AM/PM markers written with a space, such as "a. m." and "p. m.".
 - Fix "p.m" and "p.m." being read as AM.
+- Fix 2-digit years starting with 0 losing the 0: `"04-08-20"` is now 20 August
+  2004 rather than the year 204.
 - Speed up parsing by matching binaries instead of regexes when cleaning the
   input, checking for Epoch and Serial timestamps, and finding the time in a
   string. On the sample formats, `parse_time/2` is about 40% faster,
   `parse_date/2` about 30% faster, and `parse_datetime/2` about 10% faster than
   1.4.0, with locale support included.
 - Strings with invalid UTF-8 no longer raise an `ArgumentError` while cleaning.
+- Update the bundled IANA time zone database from 2022g to 2026f. Among the
+  changes, Morocco stays on +00 from 2026-09-20, and Greenland's `-02/-01` is
+  now read as `America/Nuuk`. `CET`, `EET` and `WET` are now read as
+  `Europe/Brussels`, `Europe/Athens` and `Europe/Lisbon`, since the database
+  made those zones links to them.
 
 ## 1.4.0 (2026-12-04)
 

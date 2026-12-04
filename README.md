@@ -6,7 +6,9 @@
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-v1.4%20adopted-ff69b4.svg)](./CODE_OF_CONDUCT.md)
 
 DateTimeParser is a tokenizer for strings that attempts to parse into a
-DateTime, NaiveDateTime if timezone is not determined, Date, or Time.
+DateTime, NaiveDateTime if timezone is not determined, Date, or Time. It reads
+month names, weekday names, and AM/PM markers in English by default, and in 40
+languages and their regional variants when configured.
 
 You're currently looking at the main branch. [Check out the docs for the latest
 published version.](https://hexdocs.pm/date_time_parser)
@@ -18,11 +20,16 @@ published version.](https://hexdocs.pm/date_time_parser)
 <!-- MDOC -->
 
 The biggest ambiguity between datetime formats is whether it's `ymd` (year month
-day), `mdy` (month day year), or `dmy` (day month year); this is resolved by
-checking if there are slashes or dashes. If slashes, then it will try `dmy`
-first. All other cases will use the international format `ymd`. Sometimes, if
-the conditions are right, it can even parse `dmy` with dashes if the month is a
-vocal month (eg, `"Jan"`).
+day), `mdy` (month day year), or `dmy` (day month year). A date with slashes,
+like `"04/08/2020"`, is read in the date order of the first locale: month first
+for the default US English, so April 8, and day first for most other locales.
+Pass `date_order: :dmy` to choose. When the order is day first, every numeric
+date is read day first, whatever its separator or year. Otherwise a date with
+dashes or dots is read day first when the year has 4 digits (`"04-08-2020"` is 4
+August) and year first when it has 2 (`"04-08-20"` is 20 August 2004). A date
+starting with a 4-digit year is read year first. A date that only fits one
+order, like `"13/08/2020"`, or that names the month, like `"Aug-04-2020"`, is
+not ambiguous. See Languages below.
 
 If the string consists of only numbers, then we will try two other parsers
 depending on the number of digits: [Epoch] or [Serial]. Otherwise, we'll try the
@@ -87,6 +94,12 @@ iex> DateTimeParser.parse_date("2034-01-13")
 
 iex> DateTimeParser.parse_date("01/01/2017")
 {:ok, ~D[2017-01-01]}
+
+iex> DateTimeParser.parse_date("04/08/2020")
+{:ok, ~D[2020-04-08]}
+
+iex> DateTimeParser.parse_date("04/08/2020", date_order: :dmy)
+{:ok, ~D[2020-08-04]}
 
 iex> DateTimeParser.parse_datetime("1564154204")
 {:ok, DateTime.from_naive!(~N[2019-07-26T15:16:44Z], "Etc/UTC")}
@@ -165,8 +178,14 @@ config :date_time_parser, include_zones_from: ~N[1900-01-01T00:00:00]
 # Adding the timezone database from Tz
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
+# To read languages other than English (see Languages below). Default is [:en].
+config :date_time_parser, locales: [:en, :fr, :de]
+
 # Or in runtime, pass in the parsers in the function.
 DateTimeParser.parse(mystring, parsers: [Parser.Tokenizer])
+
+# Or limit a call to some of the configured locales, and choose the date order.
+DateTimeParser.parse(mystring, locales: [:fr], date_order: :dmy)
 ```
 
 ## Languages
@@ -188,20 +207,29 @@ DateTimeParser.parse_date("04 août 2020")
 DateTimeParser.parse_date("Dienstag, 4. August 2020")
 #=> {:ok, ~D[2020-08-04]}
 
-# Or limit a call to some of the compiled locales
-DateTimeParser.parse_date("4 de agosto de 2020", locales: [:es])
+DateTimeParser.parse_datetime("4 de agosto de 2020 9:30 p. m.", locales: [:es])
+#=> {:ok, ~N[2020-08-04 21:30:00]}
 ```
 
-A word that names a month in one locale and a weekday in another, like "mar",
-is read as the month. When locales disagree on what a word means, the first one
-wins.
+The `:locales` option limits a call to some of the configured locales, and
+raises an `ArgumentError` for a locale that isn't configured. Without it, every
+configured locale is used.
+
+Names are read with or without their accents (`"aout"` for `"août"`), as are
+abbreviations with or without a trailing dot, ordinal days like `"1er"` and
+`"4."`, and words written between the fields of a date, like `"de"` in Spanish
+and Portuguese. A word that names a month in one locale and a weekday in
+another, like `"mar"`, is read as the month. When locales disagree on what a
+word means, the first one wins.
 
 ### Numeric dates
 
 A date like `"04/08/2020"` can be April 8 or 4 August. The first locale decides:
 it is April 8 when the first locale is `:en` (US English), and 4 August when it
-is `:fr` or `:"en-GB"`. A date that only fits one order, like `"13/08/2020"`, is
-read in that order whatever the locale.
+is `:fr` or `:"en-GB"`. The same goes for 2-digit years and other separators:
+`"04/08/20"` and `"04.08.20"` are 4 August 2020 in `:fr` or `:de`. A date that
+only fits one order, like `"13/08/2020"`, is read in that order whatever the
+locale.
 
 To choose the order yourself, pass `:date_order`, one of `:mdy`, `:dmy` or `:ymd`:
 
@@ -212,21 +240,44 @@ DateTimeParser.parse_date("04/08/2020", date_order: :dmy)
 
 ### Available locales
 
-Languages: `:af`, `:bg`, `:bs`, `:ca`, `:cs`, `:cy`, `:da`, `:de`, `:el`, `:en`, `:es`, `:et`, `:eu`, `:fi`, `:fr`, `:ga`, `:gl`, `:hr`, `:hu`, `:id`, `:is`, `:it`, `:lt`, `:lv`, `:mk`, `:ms`, `:nb`, `:nl`, `:nn`, `:pl`, `:pt`, `:ro`, `:ru`, `:sk`, `:sl`, `:sq`, `:sr`, `:sv`, `:tr`, `:uk`.
+| Locale | Language | Locale | Language | Locale | Language | Locale | Language |
+|---|---|---|---|---|---|---|---|
+| `:af` | Afrikaans | `:el` | Greek | `:hu` | Hungarian | `:pl` | Polish |
+| `:bg` | Bulgarian | `:en` | English | `:id` | Indonesian | `:pt` | Portuguese |
+| `:bs` | Bosnian | `:es` | Spanish | `:is` | Icelandic | `:ro` | Romanian |
+| `:ca` | Catalan | `:et` | Estonian | `:it` | Italian | `:ru` | Russian |
+| `:cs` | Czech | `:eu` | Basque | `:lt` | Lithuanian | `:sk` | Slovak |
+| `:cy` | Welsh | `:fi` | Finnish | `:lv` | Latvian | `:sl` | Slovenian |
+| `:da` | Danish | `:fr` | French | `:mk` | Macedonian | `:sq` | Albanian |
+| `:de` | German | `:ga` | Irish | `:ms` | Malay | `:sr` | Serbian |
+| | | `:gl` | Galician | `:nb` | Norwegian Bokmål | `:sv` | Swedish |
+| | | `:hr` | Croatian | `:nl` | Dutch | `:tr` | Turkish |
+| | | | | `:nn` | Norwegian Nynorsk | `:uk` | Ukrainian |
 
 Regional locales of those languages are available too, such as `:"en-GB"`,
 `:"en-AU"`, `:"fr-CA"`, `:"de-AT"`, `:"pt-PT"` and `:"sr-Latn"`: see
 `priv/locales/regions.exs` for all of them. A regional locale reads its
-language's words, any words of its own, and numeric dates in its own order.
-Names match whatever their case, with `-` or `_`: `:"en-GB"`, `"en_gb"`.
+language's words, any words of its own (like `"Jänner"` in `:"de-AT"`), and
+numeric dates in its own order. Each language's default region is the language
+itself: `:"en-US"` is `:en`. Names match whatever their case, with `-` or `_`:
+`:"en-GB"`, `"en_gb"`.
 
 Use `locales: :all` to compile in every locale, with `:en` first. Each locale
 only costs compile time if you configure it, and a regional locale that differs
-from its language only in date order costs almost nothing.
+from its language only in date order costs almost nothing. Parsing is as fast
+with many locales as with one.
 
 The vocabulary for each locale is generated from [CLDR] data with the
 [localize] library when the package is published, and lives in
-`priv/locales/<language>.exs` and `priv/locales/regions.exs`.
+`priv/locales/<language>.exs` and `priv/locales/regions.exs`. Neither
+`localize` nor any other dependency is needed to use it.
+
+### Limitations
+
+* Languages that write dates with digits and suffixes rather than words, like
+  Chinese, Japanese and Korean (`"8月4日"`), are not supported.
+* At most one word is read between two fields of a date. `"4 de agosto de 2020"`
+  is read, but Latvian `"2020. gada 4. augusts"` is not.
 
 [CLDR]: https://cldr.unicode.org
 [localize]: https://hex.pm/packages/localize
@@ -347,7 +398,7 @@ or in a Mix project:
 # in mix.exs
 defp deps do
   [
-    {:date_time_parser, "1.2"},
+    {:date_time_parser, "~> 1.4"},
     {:tz, "~> 0.24"},
   ]
 end

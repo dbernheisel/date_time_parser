@@ -444,6 +444,24 @@ defmodule DateTimeParser.Combinators do
 
   us_date = parsec(:us_date)
 
+  # Day first, for locales and the :date_order option that read "04/08/20" as 4 August 2020,
+  # where formal_date would read a 2-digit year first.
+  defcombinatorp(
+    :dmy_date,
+    choice([
+      day_long_month_year,
+      year4_month_day,
+      day_month_year,
+      month_day_year,
+      month_year,
+      year_month_day,
+      day_month,
+      month_day
+    ])
+  )
+
+  dmy_date = parsec(:dmy_date)
+
   defcombinatorp(
     :vocal_day,
     word
@@ -468,6 +486,13 @@ defmodule DateTimeParser.Combinators do
     vocal_day
     |> optional()
     |> concat(us_date)
+  )
+
+  defparsec(
+    :parse_date_dmy,
+    vocal_day
+    |> optional()
+    |> concat(dmy_date)
   )
 
   ## DATETIME
@@ -496,6 +521,13 @@ defmodule DateTimeParser.Combinators do
     formal_date
     |> concat(datetime_separator |> optional() |> ignore())
     |> concat(time |> optional())
+    |> concat(space_separator |> optional() |> ignore())
+    |> concat(timezone |> optional())
+
+  dmy_date_time =
+    dmy_date
+    |> concat(datetime_separator |> optional() |> ignore())
+    |> concat(time)
     |> concat(space_separator |> optional() |> ignore())
     |> concat(timezone |> optional())
 
@@ -528,6 +560,17 @@ defmodule DateTimeParser.Combinators do
       us_date
     ]),
     export_combinator: true
+  )
+
+  defparsec(
+    :parse_datetime_dmy,
+    vocal_day
+    |> optional()
+    |> choice([
+      vocal_month_day_time_year,
+      dmy_date_time,
+      dmy_date
+    ])
   )
 
   # parsec:DateTimeParser.Combinators
