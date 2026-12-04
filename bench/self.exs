@@ -17,7 +17,12 @@ Benchee.run(%{
     "date_formats_samples.txt" =>
       "test/fixture/date_formats_samples.txt"
       |> File.read!()
-      |> String.split("\n")
+      |> String.split("\n"),
+    # French, German, Spanish, Portuguese, Italian and Dutch; see config/bench.exs.
+    "localized_samples.txt" =>
+      "test/fixture/localized_samples.txt"
+      |> File.read!()
+      |> String.split("\n", trim: true)
   },
   save: [file: "benchmark.benchee", tag: Date.to_iso8601(DateTime.utc_now())],
   load: "benchmark.benchee",

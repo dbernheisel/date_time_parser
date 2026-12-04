@@ -18,15 +18,44 @@ defmodule DateTimeParser.Parser.Serial do
   See more at https://en.wikipedia.org/wiki/Leap_year_bug
   """
   @behaviour DateTimeParser.Parser
-  @serial_regex ~r|\A(?<days>-?\d{1,5})(?:\.(?<time>\d{1,10}))?\z|
-
   @impl DateTimeParser.Parser
   def preflight(%{string: string} = parser) do
-    case Regex.named_captures(@serial_regex, string) do
-      nil -> {:error, :not_compatible}
+    case split(string) do
+      :error -> {:error, :not_compatible}
       results -> {:ok, %{parser | preflight: results}}
     end
   end
+
+  # Matches `-?\d{1,5}(\.\d{1,10})?` and nothing else, with binary matching instead of a regex since
+  # every string to parse is checked here.
+  @doc false
+  def split(string) do
+    sign_size = if match?("-" <> _, string), do: 1, else: 0
+    <<_sign::binary-size(^sign_size), unsigned::binary>> = string
+    days_size = sign_size + leading_digits(unsigned, 0)
+    <<days::binary-size(^days_size), rest::binary>> = string
+
+    with true <- (days_size - sign_size) in 1..5,
+         {:ok, time} <- time(rest) do
+      %{"days" => days, "time" => time}
+    else
+      _ -> :error
+    end
+  end
+
+  defp time(""), do: {:ok, ""}
+
+  defp time("." <> time) do
+    size = leading_digits(time, 0)
+    if size in 1..10 and size == byte_size(time), do: {:ok, time}, else: :error
+  end
+
+  defp time(_rest), do: :error
+
+  defp leading_digits(<<digit, rest::binary>>, count) when digit in ?0..?9,
+    do: leading_digits(rest, count + 1)
+
+  defp leading_digits(_rest, count), do: count
 
   @impl DateTimeParser.Parser
   @empty ["", nil]

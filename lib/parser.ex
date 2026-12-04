@@ -52,6 +52,8 @@ defmodule DateTimeParser.Parser do
 
   @doc false
   def build(string, context, opts) do
+    opts = Keyword.put(opts, :locales, DateTimeParser.Vocabulary.locales!(opts[:locales]))
+    validate_date_order!(opts[:date_order])
     parser = %__MODULE__{context: context, string: string, opts: opts}
 
     {parsers, opts} =
@@ -75,6 +77,13 @@ defmodule DateTimeParser.Parser do
     end)
   end
 
+  defp validate_date_order!(order) when order in [nil, :dmy, :mdy, :ymd], do: :ok
+
+  defp validate_date_order!(order) do
+    raise ArgumentError,
+          "the :date_order option must be :dmy, :mdy or :ymd, got: #{inspect(order)}"
+  end
+
   defp put_new_mod(%{mod: nil} = parser, mod), do: %{parser | mod: mod}
   defp put_new_mod(parser, _), do: parser
 
@@ -94,6 +103,12 @@ defmodule DateTimeParser.Parser do
   end
 
   defp to_parser_mod(mod), do: mod
+
+  @doc false
+  # Options for the DateTimeParser.Combinators parsers, carrying the locales to read words in.
+  def combinator_opts(%__MODULE__{opts: opts}) do
+    [context: %{locales: opts[:locales] || DateTimeParser.Vocabulary.locales()}]
+  end
 
   @doc false
   def first_ok(funs, error_msg) do

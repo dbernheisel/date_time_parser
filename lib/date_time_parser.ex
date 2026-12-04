@@ -14,6 +14,8 @@ defmodule DateTimeParser do
   @type assume_tz_offsets :: {:assume_utc, map()}
   @type use_1904_date_system :: {:use_1904_date_system, boolean()}
   @type to_utc :: {:to_utc, boolean()}
+  @type locales :: {:locales, atom() | String.t() | [atom() | String.t()]}
+  @type date_order :: {:date_order, :mdy | :dmy | :ymd}
 
   @typedoc "List of modules that implement the `DateTimeParser.Parser` behaviour."
   @type parsers :: {:parsers, list(atom())}
@@ -56,6 +58,15 @@ defmodule DateTimeParser do
   default, but you may want it to mean China Standard Time; you would provide: `%{"CST" => "Asia/Shanghai"}`
   To see the default abbreviations, see `DateTimeParser.TimezoneAbbreviations.default_abbreviations`.
 
+  * `:locales` Default is every locale compiled in with `config :date_time_parser, locales: [...]`,
+  which is `[:en]` unless configured. The locales to read month names, weekday names, and AM/PM
+  markers in. The first locale also decides the order of a numeric date with slashes. Raises an
+  `ArgumentError` for a locale that was not compiled in. See the Languages section above.
+
+  * `:date_order` Default is the order of the first of the `:locales`. The order to read a numeric
+  date with slashes in when it fits more than one, such as `"04/08/2020"`: `:mdy` for April 8,
+  `:dmy` for 4 August.
+
   * `:parsers` The parsers to use when analyzing the string. When `Parser.Tokenizer`, the appropriate tokenizer
   will be used depending on the function used and conditions found in the string. **Order matters**
   and determines the order in which parsers are attempted. These are the available built-in parsers:
@@ -69,6 +80,8 @@ defmodule DateTimeParser do
           | assume_time()
           | use_1904_date_system()
           | parsers()
+          | locales()
+          | date_order()
           | assume_tz_offsets()
           | assume_tz_abbreviations()
         ]
@@ -81,14 +94,14 @@ defmodule DateTimeParser do
   `true`, then `Date.utc_today()` will be assumed. You can also supply your own date, and the found
   tokens will be merged with it.
   """
-  @type parse_date_options :: [assume_date() | parsers()]
+  @type parse_date_options :: [assume_date() | parsers() | locales() | date_order()]
 
   @typedoc """
   Options for `parse_time/2`.
 
   See `t:parse_datetime_options/0` for further definition.
   """
-  @type parse_time_options :: [parsers()]
+  @type parse_time_options :: [parsers() | locales()]
 
   @typedoc """
   Options for `parse/2`.

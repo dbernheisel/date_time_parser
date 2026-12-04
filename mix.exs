@@ -43,7 +43,8 @@ defmodule DateTimeParser.MixProject do
         "README*",
         "LICENSE*",
         "EXAMPLES*",
-        "priv/tzdata*/*"
+        "priv/tzdata*/*",
+        "priv/locales/*.exs"
       ],
       maintainers: ["David Bernheisel"],
       licenses: ["MIT"],
@@ -64,7 +65,8 @@ defmodule DateTimeParser.MixProject do
       {:tz, "~> 0.24", only: [:dev, :test, :bench], runtime: false},
       {:credo, "~> 1.1", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.20", only: :dev, warn_if_outdated: true, runtime: false},
-      {:nimble_parsec, "~> 1.4", only: [:dev, :test], runtime: false}
+      {:nimble_parsec, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:localize, "~> 1.11", only: :dev, runtime: false}
     ]
   end
 
@@ -95,9 +97,10 @@ defmodule DateTimeParser.MixProject do
       "compile.nimble": [
         "cmd rm -f lib/combinators.ex",
         "nimble_parsec.compile lib/combinators.ex.exs",
-        &silence_unused_parsec_errors/1,
+        &clean_generated_parsec/1,
         "compile"
       ],
+      "gen.locales": ["run scripts/generate_locales.exs"],
       tests: tests(),
       profile: ["run bench/profile.exs"],
       benchmark: [
@@ -108,19 +111,27 @@ defmodule DateTimeParser.MixProject do
     ]
   end
 
-  # NimbleParsec marks the code it generates for `parsec/1` calls as
-  # `generated: true`, but that annotation is lost when the code is written out
-  # as source with `nimble_parsec.compile`. Where the failure branch discards the
-  # error, the bound `error` variable then warns as unused.
-  defp silence_unused_parsec_errors(_args) do
+  # NimbleParsec marks the code it generates as `generated: true`, but that annotation is lost when
+  # the code is written out as source with `nimble_parsec.compile`, so the compiler warns about it:
+  #
+  # * Where the failure branch of a `parsec/1` call discards the error, the bound `error` variable
+  #   warns as unused.
+  # * Every post_traverse call handles a deprecated `{acc, context}` return, which the type checker
+  #   reports as unreachable after the `{:error, reason}` clause. Our callbacks never return it.
+  defp clean_generated_parsec(_args) do
     path = "lib/combinators.ex"
 
     source =
       path
       |> File.read!()
-      |> String.replace(~r/= error ->\n(?!\s*error\n)/, "= _error ->\n")
+      |> String.replace(~r/= error ->(?!\s*error\n)/, "= _error ->")
+      |> String.replace(
+        ~r/\n\s*\{acc, context\} ->\n\s*IO\.warn\(\n.*?\n.*?\n\s*\)\n\n\s*\{rest, acc, context\}\n/,
+        "\n"
+      )
 
     File.write!(path, source)
+    Mix.Task.run("format", [path])
   end
 
   defp add_if(commands, command, true), do: commands ++ [command]

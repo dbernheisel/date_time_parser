@@ -8,15 +8,46 @@ defmodule DateTimeParser.Parser.Epoch do
 
   @max_subsecond_digits 6
   @one_second_in_microseconds (1 * :math.pow(10, 6)) |> trunc()
-  @epoch_regex ~r|\A(?<sign>-)?(?<seconds>\d{10,11})(?:\.(?<subseconds>\d{1,10}))?\z|
 
   @impl DateTimeParser.Parser
   def preflight(%{string: string} = parser) do
-    case Regex.named_captures(@epoch_regex, string) do
-      nil -> {:error, :not_compatible}
+    case split(string) do
+      :error -> {:error, :not_compatible}
       results -> {:ok, %{parser | preflight: results}}
     end
   end
+
+  # Matches `-?\d{10,11}(\.\d{1,10})?` and nothing else, with binary matching instead of a regex since
+  # every string to parse is checked here first.
+  @doc false
+  def split("-" <> unsigned), do: split(unsigned, "-")
+  def split(unsigned), do: split(unsigned, "")
+
+  defp split(unsigned, sign) do
+    seconds_size = leading_digits(unsigned, 0)
+    <<seconds::binary-size(^seconds_size), rest::binary>> = unsigned
+
+    with true <- seconds_size in 10..11,
+         {:ok, subseconds} <- subseconds(rest) do
+      %{"sign" => sign, "seconds" => seconds, "subseconds" => subseconds}
+    else
+      _ -> :error
+    end
+  end
+
+  defp subseconds(""), do: {:ok, ""}
+
+  defp subseconds("." <> subseconds) do
+    size = leading_digits(subseconds, 0)
+    if size in 1..10 and size == byte_size(subseconds), do: {:ok, subseconds}, else: :error
+  end
+
+  defp subseconds(_rest), do: :error
+
+  defp leading_digits(<<digit, rest::binary>>, count) when digit in ?0..?9,
+    do: leading_digits(rest, count + 1)
+
+  defp leading_digits(_rest, count), do: count
 
   @impl DateTimeParser.Parser
   def parse(%{preflight: preflight} = parser) do

@@ -8,10 +8,9 @@ defmodule DateTimeParser.Parser.Time do
   {:ok, ~T[21:30:00]}
   ```
 
-  This will use a regex to extract the part of the string that looks like time, ie, `"9:30PM"`
+  This will extract the part of the string that looks like time, ie, `"9:30PM"`
   """
   @behaviour DateTimeParser.Parser
-  @time_regex ~r|(?<time>\d{1,2}:\d{2}(?::\d{2})?(?:.*)?)|
 
   alias DateTimeParser.Combinators
   import DateTimeParser.Formatters, only: [format_token: 2]
@@ -21,7 +20,9 @@ defmodule DateTimeParser.Parser.Time do
 
   @impl DateTimeParser.Parser
   def parse(%{string: string} = parser) do
-    case string |> extract_time() |> Combinators.parse_time() do
+    case string
+         |> extract_time()
+         |> Combinators.parse_time(DateTimeParser.Parser.combinator_opts(parser)) do
       {:ok, tokens, _, _, _, _} -> from_tokens(parser, tokens)
       _ -> {:error, :failed_to_parse}
     end
@@ -44,12 +45,25 @@ defmodule DateTimeParser.Parser.Time do
     Enum.all?([parsed_values[:hour], parsed_values[:minute]])
   end
 
-  defp extract_time(string) do
-    case Regex.named_captures(@time_regex, string) do
-      %{"time" => time} -> time
-      _ -> string
-    end
-  end
+  # The string from the leftmost `\d{1,2}:\d{2}` on, or the whole string without one. A binary scan,
+  # not a regex, since every time is extracted first.
+  @doc false
+  def extract_time(string), do: extract_time(string, string, 0)
+
+  defguardp is_digit(char) when char in ?0..?9
+
+  defp extract_time(<<a, b, ?:, c, d, _::binary>>, string, offset)
+       when is_digit(a) and is_digit(b) and is_digit(c) and is_digit(d),
+       do: binary_part(string, offset, byte_size(string) - offset)
+
+  defp extract_time(<<a, ?:, c, d, _::binary>>, string, offset)
+       when is_digit(a) and is_digit(c) and is_digit(d),
+       do: binary_part(string, offset, byte_size(string) - offset)
+
+  defp extract_time(<<_, rest::binary>>, string, offset),
+    do: extract_time(rest, string, offset + 1)
+
+  defp extract_time(<<>>, string, _offset), do: string
 
   defp for_context(:best, time, %Date{} = date), do: NaiveDateTime.new(date, time)
   defp for_context(:best, time, _), do: {:ok, time}

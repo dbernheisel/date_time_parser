@@ -169,6 +169,68 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 DateTimeParser.parse(mystring, parsers: [Parser.Tokenizer])
 ```
 
+## Languages
+
+By default only English month names, weekday names, and AM/PM markers are
+recognized. To read other languages, configure the locales to compile in.
+Changing this setting recompiles date_time_parser.
+
+```elixir
+config :date_time_parser, locales: [:en, :fr, :de]
+```
+
+Strings are then read in any of those locales:
+
+```elixir
+DateTimeParser.parse_date("04 août 2020")
+#=> {:ok, ~D[2020-08-04]}
+
+DateTimeParser.parse_date("Dienstag, 4. August 2020")
+#=> {:ok, ~D[2020-08-04]}
+
+# Or limit a call to some of the compiled locales
+DateTimeParser.parse_date("4 de agosto de 2020", locales: [:es])
+```
+
+A word that names a month in one locale and a weekday in another, like "mar",
+is read as the month. When locales disagree on what a word means, the first one
+wins.
+
+### Numeric dates
+
+A date like `"04/08/2020"` can be April 8 or 4 August. The first locale decides:
+it is April 8 when the first locale is `:en` (US English), and 4 August when it
+is `:fr` or `:"en-GB"`. A date that only fits one order, like `"13/08/2020"`, is
+read in that order whatever the locale.
+
+To choose the order yourself, pass `:date_order`, one of `:mdy`, `:dmy` or `:ymd`:
+
+```elixir
+DateTimeParser.parse_date("04/08/2020", date_order: :dmy)
+#=> {:ok, ~D[2020-08-04]}
+```
+
+### Available locales
+
+Languages: `:af`, `:bg`, `:bs`, `:ca`, `:cs`, `:cy`, `:da`, `:de`, `:el`, `:en`, `:es`, `:et`, `:eu`, `:fi`, `:fr`, `:ga`, `:gl`, `:hr`, `:hu`, `:id`, `:is`, `:it`, `:lt`, `:lv`, `:mk`, `:ms`, `:nb`, `:nl`, `:nn`, `:pl`, `:pt`, `:ro`, `:ru`, `:sk`, `:sl`, `:sq`, `:sr`, `:sv`, `:tr`, `:uk`.
+
+Regional locales of those languages are available too, such as `:"en-GB"`,
+`:"en-AU"`, `:"fr-CA"`, `:"de-AT"`, `:"pt-PT"` and `:"sr-Latn"`: see
+`priv/locales/regions.exs` for all of them. A regional locale reads its
+language's words, any words of its own, and numeric dates in its own order.
+Names match whatever their case, with `-` or `_`: `:"en-GB"`, `"en_gb"`.
+
+Use `locales: :all` to compile in every locale, with `:en` first. Each locale
+only costs compile time if you configure it, and a regional locale that differs
+from its language only in date order costs almost nothing.
+
+The vocabulary for each locale is generated from [CLDR] data with the
+[localize] library when the package is published, and lives in
+`priv/locales/<language>.exs` and `priv/locales/regions.exs`.
+
+[CLDR]: https://cldr.unicode.org
+[localize]: https://hex.pm/packages/localize
+
 ## Write your own parser
 
 You can write your own parser!

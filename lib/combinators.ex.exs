@@ -2,38 +2,109 @@ defmodule DateTimeParser.Combinators do
   @moduledoc false
   # credo:disable-for-this-file
 
-  @months_map %{
-    "january" => 1,
-    "february" => 2,
-    "march" => 3,
-    "april" => 4,
-    "may" => 5,
-    "june" => 6,
-    "july" => 7,
-    "august" => 8,
-    "september" => 9,
-    "october" => 10,
-    "november" => 11,
-    "december" => 12,
-    "jan" => 1,
-    "feb" => 2,
-    "mar" => 3,
-    "apr" => 4,
-    "jun" => 6,
-    "jul" => 7,
-    "aug" => 8,
-    "sept" => 9,
-    "sep" => 9,
-    "oct" => 10,
-    "nov" => 11,
-    "dec" => 12
-  }
+  alias DateTimeParser.Vocabulary
 
   def to_integer(value) when is_binary(value), do: String.to_integer(value)
-  def vocal_month_to_numeric_month(value), do: Map.get(@months_map, value)
+
+  # Word callbacks. The grammar reads a word; these check what it means in the locales given in the
+  # parser context (`context: %{locales: [...]}`), failing the branch when it means nothing there.
+  # Words arrive lowercased and NFC-normalized by DateTimeParser.Formatters.clean/1.
+
+  def month_word(rest, [word], context, _line, _offset) do
+    case Vocabulary.month(locales(context), word) do
+      nil -> {:error, "expected a month name"}
+      month -> {rest, [month], context}
+    end
+  end
+
+  def day_word(rest, [word], context, _line, _offset) do
+    if Vocabulary.day?(locales(context), word),
+      do: {rest, [word], context},
+      else: {:error, "expected a weekday name"}
+  end
+
+  def day_period_word(rest, [word], context, _line, _offset) do
+    key = String.replace(word, [".", "_", " "], "")
+
+    case Vocabulary.day_period(locales(context), key) do
+      nil -> {:error, "expected am or pm"}
+      period -> {rest, [period], context}
+    end
+  end
+
+  def ordinal_word(rest, [suffix], context, _line, _offset) do
+    if Vocabulary.ordinal?(locales(context), suffix),
+      do: {rest, [], context},
+      else: {:error, "expected an ordinal suffix"}
+  end
+
+  def filler_word(rest, [word], context, _line, _offset) do
+    if Vocabulary.filler?(locales(context), word),
+      do: {rest, [], context},
+      else: {:error, "expected a date separator"}
+  end
+
+  defp locales(context), do: Map.get(context, :locales) || Vocabulary.locales()
 
   # parsec:DateTimeParser.Combinators
   import NimbleParsec
+
+  ### WORDS
+  # Locale words are matched by shape here and given meaning by DateTimeParser.Vocabulary, so this
+  # grammar is the same whichever locales are compiled in. The alphabet of a word is every letter
+  # used by any shipped locale's vocabulary in priv/locales.
+  @vocabulary DateTimeParser.Vocabulary.Source.read_all!(
+                DateTimeParser.Vocabulary.Source.available()
+              )
+
+  to_ranges = fn chars ->
+    chars
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.chunk_while(
+      nil,
+      fn
+        char, nil -> {:cont, char..char//1}
+        char, first..last//1 when char == last + 1 -> {:cont, first..char//1}
+        char, range -> {:cont, range, char..char//1}
+      end,
+      fn range -> {:cont, range, nil} end
+    )
+    |> Enum.map(fn
+      char..char//1 -> char
+      range -> range
+    end)
+  end
+
+  @word_chars ((for data <- @vocabulary,
+                    word <-
+                      Map.keys(data.months) ++
+                        data.days ++ data.fillers ++ Map.keys(data.day_periods),
+                    char <- String.to_charlist(word),
+                    char != ?- do
+                  char
+                end) ++ Enum.to_list(?a..?z))
+              |> to_ranges.()
+
+  @ordinals @vocabulary
+            |> Enum.flat_map(& &1.ordinals)
+            |> Enum.uniq()
+            |> Enum.sort_by(&{-byte_size(&1), &1})
+
+  letters = @word_chars |> utf8_char() |> times(min: 1)
+
+  # A run of letters, with inner hyphens as in "terça-feira".
+  defcombinatorp(
+    :word,
+    letters
+    |> repeat(string("-") |> concat(letters))
+    |> reduce({List, :to_string, []})
+  )
+
+  # Each combinator checking a word with post_traverse is its own defcombinatorp: a post_traverse
+  # error stops the parse outright, but one returned across parsec/1 is a failure that choice and
+  # optional backtrack from.
+  word = parsec(:word)
 
   ### TIMEZONE
   @time_separator ":"
@@ -73,17 +144,6 @@ defmodule DateTimeParser.Combinators do
     |> unwrap_and_tag(:zone_abbr)
     |> label("timezone abbreviation")
 
-  second_letter_of_timezone_abbreviation =
-    @timezone_abbreviations
-    |> Enum.map(fn abbr -> abbr |> String.codepoints() |> Enum.at(1) end)
-    |> Enum.reject(&is_nil/1)
-    |> Enum.uniq()
-    |> Enum.map(fn char ->
-      <<codepoint::utf8>> = char
-      codepoint
-    end)
-    |> ascii_char()
-
   defcombinatorp(
     :timezone,
     choice([
@@ -100,7 +160,6 @@ defmodule DateTimeParser.Combinators do
 
   @hour_num ~w(00 01 02 03 04 05 06 07 08 09) ++ Enum.map(23..0//-1, &to_string/1)
   @second_minute_num ~w(00 01 02 03 04 05 06 07 08 09) ++ Enum.map(59..0//-1, &to_string/1)
-  @am_pm ~w(am a.m a.m. a_m pm p.m p.m. p_m a p)
 
   invalid_time_first_digit = ascii_char([?6..?9])
   space_separator = string(" ")
@@ -150,11 +209,32 @@ defmodule DateTimeParser.Combinators do
     |> concat(time_separator |> ignore())
     |> concat(second)
 
+  # Day period markers spelled with a space, as "a. m." and "p. m." are. Tried before the unspaced
+  # form, which stops at the space, so that "10:30 a.m. est" still leaves "est" for the timezone.
+  defcombinatorp(
+    :spaced_am_pm,
+    [?_ | @word_chars]
+    |> utf8_char()
+    |> times(min: 1)
+    |> string(". ")
+    |> concat([?_ | @word_chars] |> utf8_char() |> times(min: 1))
+    |> concat(string(".") |> optional())
+    |> reduce({List, :to_string, []})
+    |> post_traverse(:day_period_word)
+  )
+
+  defcombinatorp(
+    :unspaced_am_pm,
+    [?., ?_ | @word_chars]
+    |> utf8_char()
+    |> times(min: 1)
+    |> reduce({List, :to_string, []})
+    |> post_traverse(:day_period_word)
+  )
+
   am_pm =
-    @am_pm
-    |> Enum.map(&string/1)
+    [parsec(:spaced_am_pm), parsec(:unspaced_am_pm)]
     |> choice()
-    |> lookahead_not(second_letter_of_timezone_abbreviation)
     |> unwrap_and_tag(:am_pm)
     |> label("am or pm")
 
@@ -174,35 +254,6 @@ defmodule DateTimeParser.Combinators do
 
   ## DATE
 
-  @days_map %{
-    "sun" => "Sunday",
-    "mon" => "Monday",
-    "tues" => "Tuesday",
-    "tue" => "Tuesday",
-    "wed" => "Wednesday",
-    "weds" => "Wednesday",
-    "thurs" => "Thursday",
-    "thur" => "Thursday",
-    "thu" => "Thursday",
-    "fri" => "Friday",
-    "sat" => "Saturday"
-  }
-
-  @vocal_days_long @days_map
-                   |> Map.values()
-                   |> Enum.uniq()
-                   |> Enum.map(&String.downcase/1)
-                   |> Enum.sort_by(&byte_size/1)
-                   |> Enum.reverse()
-                   |> Enum.map(&string/1)
-
-  @vocal_days_short @days_map
-                    |> Map.keys()
-                    |> Enum.uniq()
-                    |> Enum.map(&String.downcase/1)
-                    |> Enum.sort_by(&byte_size/1)
-                    |> Enum.reverse()
-                    |> Enum.map(&string/1)
   @date_separator [",", ".", "/", "-", " "]
 
   defcombinatorp(
@@ -229,16 +280,11 @@ defmodule DateTimeParser.Combinators do
 
   defcombinatorp(
     :vocal_month,
-    @months_map
-    |> Map.keys()
-    |> Enum.sort_by(&byte_size/1)
-    |> Enum.reverse()
-    |> Enum.map(&string/1)
-    |> choice()
+    word
     |> concat(string(".") |> optional() |> ignore())
-    |> map(:vocal_month_to_numeric_month)
+    |> post_traverse(:month_word)
     |> unwrap_and_tag(:month)
-    |> label("word month either fully spelled or 3-letter abbreviation")
+    |> label("month name, spelled out or abbreviated")
   )
 
   vocal_month = parsec(:vocal_month)
@@ -261,12 +307,16 @@ defmodule DateTimeParser.Combinators do
     |> unwrap_and_tag(:month)
     |> label("numeric month from 01-12")
 
-  ordinal_suffix =
-    ~w(st nd rd th)
+  defcombinatorp(
+    :ordinal_suffix,
+    @ordinals
     |> Enum.map(&string/1)
     |> choice()
-    |> ignore()
-    |> label("ordinal suffix (st, nd, rd, th)")
+    |> post_traverse(:ordinal_word)
+    |> label("ordinal suffix, such as st in 1st")
+  )
+
+  ordinal_suffix = parsec(:ordinal_suffix)
 
   day2 =
     (~w(01 02 03 04 05 06 07 08 09) ++ Enum.map(10..31, &to_string/1))
@@ -291,10 +341,23 @@ defmodule DateTimeParser.Combinators do
 
   day = parsec(:day)
 
+  # A word between date fields, such as "de" in "4 de agosto de 2020".
+  defcombinatorp(
+    :filler_separator,
+    " "
+    |> string()
+    |> ignore()
+    |> concat(word)
+    |> concat(" " |> string() |> ignore())
+    |> post_traverse(:filler_word)
+  )
+
+  filler_separator = parsec(:filler_separator)
+
   date_separator =
     @date_separator
     |> Enum.map(&string/1)
-    |> choice()
+    |> then(&choice([filler_separator | &1]))
     |> ignore()
     |> label("date separator")
 
@@ -383,10 +446,11 @@ defmodule DateTimeParser.Combinators do
 
   defcombinatorp(
     :vocal_day,
-    (@vocal_days_long ++ @vocal_days_short)
-    |> choice()
+    word
+    |> concat(string(".") |> optional() |> ignore())
+    |> post_traverse(:day_word)
     |> unwrap_and_tag(:vocal_day)
-    |> label("vocal day spelled out")
+    |> label("weekday name")
     |> concat(space_separator |> optional() |> ignore())
   )
 

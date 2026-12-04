@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Support languages other than English (#4). Configure the locales to compile in
+  with `config :date_time_parser, locales: [:en, :fr, :de]`, and limit a call to
+  some of them with the `:locales` option. 40 locales are available, generated
+  from CLDR data, along with their regional locales such as `:"en-GB"` and
+  `:"fr-CA"`. The first locale decides the order of numeric dates with slashes.
+- Add the `:date_order` option (`:mdy`, `:dmy` or `:ymd`) to choose the order of
+  numeric dates with slashes, such as `"04/08/2020"`.
+- Support AM/PM markers written with a space, such as "a. m." and "p. m.".
+- Fix "p.m" and "p.m." being read as AM.
+- Speed up parsing by matching binaries instead of regexes when cleaning the
+  input, checking for Epoch and Serial timestamps, and finding the time in a
+  string. On the sample formats, `parse_time/2` is about 40% faster,
+  `parse_date/2` about 30% faster, and `parse_datetime/2` about 10% faster than
+  1.4.0, with locale support included.
+- Strings with invalid UTF-8 no longer raise an `ArgumentError` while cleaning.
+
 ## 1.4.0 (2026-12-04)
 
 - Require Elixir 1.15 or later.

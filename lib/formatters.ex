@@ -119,11 +119,12 @@ defmodule DateTimeParser.Formatters do
     string
     |> String.trim()
     |> String.replace(" @ ", "T")
-    |> String.replace(~r{[[:space:]]+}u, " ")
+    |> collapse_whitespace(<<>>, false)
     |> String.replace(" - ", "-")
     |> String.replace("//", "/")
-    |> String.replace(~r{=|"|'|,|\\}, "")
+    |> String.replace(["=", "\"", "'", ",", "\\"], "")
     |> String.downcase()
+    |> String.normalize(:nfc)
   end
 
   def clean(%{} = map) do
@@ -131,4 +132,25 @@ defmodule DateTimeParser.Formatters do
     |> Enum.reject(fn {_k, v} -> is_nil(v) end)
     |> Enum.into(%{})
   end
+
+  @doc """
+  Whether a codepoint is whitespace: what the regex `[[:space:]]` matches in Unicode mode. Every
+  string to parse is cleaned, and a binary scan is several times faster than that regex.
+  """
+  defguard is_whitespace(char)
+           when char in 0x09..0x0D or char == 0x20 or char == 0x85 or char == 0xA0 or
+                  char == 0x1680 or char == 0x180E or char in 0x2000..0x200A or
+                  char in 0x2028..0x2029 or char == 0x202F or char == 0x205F or char == 0x3000
+
+  # Replaces each run of whitespace with a single space.
+  defp collapse_whitespace(<<char::utf8, rest::binary>>, acc, in_run?) when is_whitespace(char) do
+    if in_run?,
+      do: collapse_whitespace(rest, acc, true),
+      else: collapse_whitespace(rest, <<acc::binary, " ">>, true)
+  end
+
+  defp collapse_whitespace(<<byte, rest::binary>>, acc, _in_run?),
+    do: collapse_whitespace(rest, <<acc::binary, byte>>, false)
+
+  defp collapse_whitespace(<<>>, acc, _in_run?), do: acc
 end

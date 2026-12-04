@@ -12,7 +12,7 @@ defmodule DateTimeParser.Parser.Date do
 
   @impl DateTimeParser.Parser
   def parse(%{string: string} = parser) do
-    case Combinators.parse_date(string) do
+    case Combinators.parse_date(string, DateTimeParser.Parser.combinator_opts(parser)) do
       {:ok, tokens, _, _, _, _} -> from_tokens(parser, tokens)
       _ -> {:error, :failed_to_parse}
     end

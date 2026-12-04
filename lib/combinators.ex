@@ -1,39 +1,53 @@
 # Generated from lib/combinators.ex.exs, do not edit.
-# Generated at 2026-12-04 17:15:31Z.
+# Generated at 2026-12-04 19:28:48Z.
 
 defmodule DateTimeParser.Combinators do
   @moduledoc false
   # credo:disable-for-this-file
 
-  @months_map %{
-    "january" => 1,
-    "february" => 2,
-    "march" => 3,
-    "april" => 4,
-    "may" => 5,
-    "june" => 6,
-    "july" => 7,
-    "august" => 8,
-    "september" => 9,
-    "october" => 10,
-    "november" => 11,
-    "december" => 12,
-    "jan" => 1,
-    "feb" => 2,
-    "mar" => 3,
-    "apr" => 4,
-    "jun" => 6,
-    "jul" => 7,
-    "aug" => 8,
-    "sept" => 9,
-    "sep" => 9,
-    "oct" => 10,
-    "nov" => 11,
-    "dec" => 12
-  }
+  alias DateTimeParser.Vocabulary
 
   def to_integer(value) when is_binary(value), do: String.to_integer(value)
-  def vocal_month_to_numeric_month(value), do: Map.get(@months_map, value)
+
+  # Word callbacks. The grammar reads a word; these check what it means in the locales given in the
+  # parser context (`context: %{locales: [...]}`), failing the branch when it means nothing there.
+  # Words arrive lowercased and NFC-normalized by DateTimeParser.Formatters.clean/1.
+
+  def month_word(rest, [word], context, _line, _offset) do
+    case Vocabulary.month(locales(context), word) do
+      nil -> {:error, "expected a month name"}
+      month -> {rest, [month], context}
+    end
+  end
+
+  def day_word(rest, [word], context, _line, _offset) do
+    if Vocabulary.day?(locales(context), word),
+      do: {rest, [word], context},
+      else: {:error, "expected a weekday name"}
+  end
+
+  def day_period_word(rest, [word], context, _line, _offset) do
+    key = String.replace(word, [".", "_", " "], "")
+
+    case Vocabulary.day_period(locales(context), key) do
+      nil -> {:error, "expected am or pm"}
+      period -> {rest, [period], context}
+    end
+  end
+
+  def ordinal_word(rest, [suffix], context, _line, _offset) do
+    if Vocabulary.ordinal?(locales(context), suffix),
+      do: {rest, [], context},
+      else: {:error, "expected an ordinal suffix"}
+  end
+
+  def filler_word(rest, [word], context, _line, _offset) do
+    if Vocabulary.filler?(locales(context), word),
+      do: {rest, [], context},
+      else: {:error, "expected a date separator"}
+  end
+
+  defp locales(context), do: Map.get(context, :locales) || Vocabulary.locales()
 
   @doc """
   Parses the given `binary` as parse_datetime_us.
@@ -846,86 +860,57 @@ defmodule DateTimeParser.Combinators do
     vocal_day__1(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp vocal_day__1(<<"wednesday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["wednesday"] ++ acc, stack, context, comb__line, comb__offset + 9)
+  defp vocal_day__1(rest, acc, stack, context, line, offset) do
+    vocal_day__2(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp vocal_day__1(<<"thursday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["thursday"] ++ acc, stack, context, comb__line, comb__offset + 8)
+  defp vocal_day__2(rest, acc, stack, context, line, offset) do
+    case word__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        vocal_day__3(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = error ->
+        error
+    end
   end
 
-  defp vocal_day__1(<<"saturday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["saturday"] ++ acc, stack, context, comb__line, comb__offset + 8)
+  defp vocal_day__3(rest, acc, stack, context, line, offset) do
+    vocal_day__4(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp vocal_day__1(<<"tuesday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["tuesday"] ++ acc, stack, context, comb__line, comb__offset + 7)
+  defp vocal_day__4(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    vocal_day__5(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp vocal_day__1(<<"sunday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["sunday"] ++ acc, stack, context, comb__line, comb__offset + 6)
+  defp vocal_day__4(<<rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    vocal_day__5(rest, acc, stack, context, comb__line, comb__offset)
   end
 
-  defp vocal_day__1(<<"monday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["monday"] ++ acc, stack, context, comb__line, comb__offset + 6)
+  defp vocal_day__5(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    vocal_day__6(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp vocal_day__1(<<"friday", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["friday"] ++ acc, stack, context, comb__line, comb__offset + 6)
+  defp vocal_day__6(rest, user_acc, [acc | stack], context, line, offset) do
+    case (case day_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
+
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        vocal_day__7(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
   end
 
-  defp vocal_day__1(<<"thurs", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["thurs"] ++ acc, stack, context, comb__line, comb__offset + 5)
-  end
-
-  defp vocal_day__1(<<"weds", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["weds"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_day__1(<<"tues", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["tues"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_day__1(<<"thur", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["thur"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_day__1(<<"wed", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["wed"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"tue", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["tue"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"thu", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["thu"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"sun", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["sun"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"sat", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["sat"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"mon", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["mon"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(<<"fri", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__2(rest, ["fri"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_day__1(rest, _acc, _stack, context, line, offset) do
-    {:error, "expected vocal day spelled out", rest, context, line, offset}
-  end
-
-  defp vocal_day__2(rest, user_acc, [acc | stack], context, line, offset) do
+  defp vocal_day__7(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
 
-    vocal_day__3(
+    vocal_day__8(
       rest,
       [
         vocal_day:
@@ -941,29 +926,29 @@ defmodule DateTimeParser.Combinators do
     )
   end
 
-  defp vocal_day__3(rest, acc, stack, context, line, offset) do
-    vocal_day__4(rest, [], [acc | stack], context, line, offset)
+  defp vocal_day__8(rest, acc, stack, context, line, offset) do
+    vocal_day__9(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp vocal_day__4(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__5(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp vocal_day__9(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    vocal_day__10(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp vocal_day__4(<<rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_day__5(rest, acc, stack, context, comb__line, comb__offset)
+  defp vocal_day__9(<<rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    vocal_day__10(rest, acc, stack, context, comb__line, comb__offset)
   end
 
-  defp vocal_day__5(rest, user_acc, [acc | stack], context, line, offset) do
+  defp vocal_day__10(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
-    vocal_day__6(rest, [] ++ acc, stack, context, line, offset)
+    vocal_day__11(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp vocal_day__6(rest, acc, _stack, context, line, offset) do
+  defp vocal_day__11(rest, acc, _stack, context, line, offset) do
     {:ok, acc, rest, context, line, offset}
   end
 
   defp us_date__0(rest, acc, stack, context, line, offset) do
-    us_date__111(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+    us_date__281(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
   defp us_date__2(rest, acc, stack, context, line, offset) do
@@ -992,236 +977,160 @@ defmodule DateTimeParser.Combinators do
     us_date__8(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp us_date__8(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__8(rest, acc, stack, context, line, offset) do
+    us_date__25(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp us_date__8(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__10(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__11(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__8(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__8(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__8(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__8(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
+  defp us_date__10(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
     us_date__6(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__9(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__10(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__10(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__4(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__4(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__11(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = error ->
-        error
-    end
-  end
-
   defp us_date__11(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
   defp us_date__12(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__2(rest, [], stack, context, line, offset)
+    us_date__10(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__13(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__14(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp us_date__13(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__14(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__12(rest, acc, stack, context, line, offset)
-    end
+    us_date__12(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__14(rest, acc, stack, context, line, offset) do
-    us_date__18(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__14(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__16(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__15(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__15(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__13(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__17(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+  defp us_date__16(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__17(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__16(rest, acc, stack, context, line, offset) do
+    us_date__15(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__17(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__18(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
     us_date__16(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__18(rest, acc, stack, context, line, offset) do
-    us_date__19(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp us_date__19(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp us_date__19(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
     us_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__19(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__19(rest, acc, stack, context, line, offset) do
+    us_date__18(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__19(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__20(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__19(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__21(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__19(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__19(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__17(rest, acc, stack, context, line, offset)
+  defp us_date__22(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__23(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__20(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__21(rest, [] ++ acc, stack, context, line, offset)
+  defp us_date__22(rest, acc, stack, context, line, offset) do
+    us_date__21(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__21(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__15(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__23(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__15(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__22(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__12(rest, acc, stack, context, line, offset)
-    end
-  end
-
-  defp us_date__22(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__23(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__13(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__24(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__25(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__23(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__24(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__22(rest, [], stack, context, line, offset)
   end
 
   defp us_date__25(rest, acc, stack, context, line, offset) do
-    us_date__29(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp us_date__27(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__26(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__28(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__27(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__29(rest, acc, stack, context, line, offset) do
-    us_date__30(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp us_date__30(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__30(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__30(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__30(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__30(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__30(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__28(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__31(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__32(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__32(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__26(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__26(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        us_date__33(rest, acc, stack, context, line, offset)
+        us_date__26(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__23(rest, acc, stack, context, line, offset)
+        us_date__24(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp us_date__33(rest, acc, stack, context, line, offset) do
-    us_date__37(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__26(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__35(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__34(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__9(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__27(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp us_date__36(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__35(rest, [], stack, context, line, offset)
+  defp us_date__27(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__4(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__37(rest, acc, stack, context, line, offset) do
-    us_date__38(rest, [], [acc | stack], context, line, offset)
+  defp us_date__4(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__28(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = error ->
+        error
+    end
   end
 
-  defp us_date__38(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__28(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__38(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__29(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__2(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__38(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__30(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__31(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__29(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp us_date__38(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__31(rest, acc, stack, context, line, offset) do
+    us_date__35(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__33(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__32(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__34(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__33(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__35(rest, acc, stack, context, line, offset) do
+    us_date__36(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__36(rest, acc, stack, context, line, offset) do
+    us_date__53(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
   defp us_date__38(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
@@ -1229,506 +1138,398 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp us_date__38(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__36(rest, acc, stack, context, line, offset)
+    [_, _, acc | stack] = stack
+    us_date__34(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__39(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__40(rest, [] ++ acc, stack, context, line, offset)
+  defp us_date__39(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__40(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__34(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__40(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__38(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__34(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__41(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__23(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__41(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__42(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__41(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__41(rest, acc, stack, context, line, offset) do
+    us_date__40(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__42(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__24(rest, [], stack, context, line, offset)
+  defp us_date__42(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__43(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__44(rest, acc, stack, context, line, offset)
+  defp us_date__43(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__41(rest, [], stack, context, line, offset)
+  end
 
-      {:error, _, _, _, _, _} = _error ->
-        us_date__42(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__44(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__45(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp us_date__44(rest, acc, stack, context, line, offset) do
-    us_date__48(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+    us_date__43(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__46(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__45(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__45(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__47(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__46(rest, [], stack, context, line, offset)
+  defp us_date__46(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__44(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__48(rest, acc, stack, context, line, offset) do
-    us_date__49(rest, [], [acc | stack], context, line, offset)
+  defp us_date__47(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__48(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__49(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__50(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__47(rest, acc, stack, context, line, offset) do
+    us_date__46(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__49(<<", ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__50(rest, acc, stack, context, comb__line, comb__offset + 2)
+  defp us_date__48(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__49(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__47(rest, acc, stack, context, line, offset)
+  defp us_date__49(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__47(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__50(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__51(rest, [] ++ acc, stack, context, line, offset)
+  defp us_date__50(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__51(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__50(rest, acc, stack, context, line, offset) do
+    us_date__49(rest, acc, stack, context, line, offset)
   end
 
   defp us_date__51(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__45(rest, acc ++ previous_acc, stack, context, line, offset)
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__45(rest, acc, stack, context, line, offset) do
-    case year4__0(rest, acc, [], context, line, offset) do
+  defp us_date__52(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__50(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__53(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        us_date__52(rest, acc, stack, context, line, offset)
+        us_date__54(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__42(rest, acc, stack, context, line, offset)
+        us_date__52(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp us_date__52(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp us_date__54(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__37(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__55(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__55(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__32(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__32(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__56(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__29(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__56(rest, acc, [_, previous_acc | stack], context, line, offset) do
     us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__53(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__43(rest, [], stack, context, line, offset)
+  defp us_date__57(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__30(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__54(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+  defp us_date__58(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        us_date__55(rest, acc, stack, context, line, offset)
+        us_date__59(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__53(rest, acc, stack, context, line, offset)
+        us_date__57(rest, acc, stack, context, line, offset)
     end
-  end
-
-  defp us_date__55(rest, acc, stack, context, line, offset) do
-    us_date__59(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp us_date__57(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__56(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__58(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__57(rest, [], stack, context, line, offset)
   end
 
   defp us_date__59(rest, acc, stack, context, line, offset) do
-    us_date__60(rest, [], [acc | stack], context, line, offset)
+    us_date__63(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp us_date__60(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__61(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__60(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__60(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__60(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__60(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__60(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__60(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__58(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__61(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__62(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__62(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__56(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__56(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__63(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__53(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__62(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__61(rest, [], stack, context, line, offset)
   end
 
   defp us_date__63(rest, acc, stack, context, line, offset) do
-    us_date__67(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp us_date__65(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__64(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__66(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__65(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__67(rest, acc, stack, context, line, offset) do
-    us_date__68(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp us_date__68(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__68(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__68(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__68(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__68(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__68(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__66(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__69(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__70(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__70(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__64(rest, acc ++ previous_acc, stack, context, line, offset)
+    us_date__64(rest, [], [acc | stack], context, line, offset)
   end
 
   defp us_date__64(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__71(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__53(rest, acc, stack, context, line, offset)
-    end
+    us_date__81(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp us_date__71(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__66(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__67(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__72(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__54(rest, [], stack, context, line, offset)
+  defp us_date__66(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__62(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__73(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__74(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__72(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__67(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__74(rest, acc, stack, context, line, offset) do
-    us_date__78(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__68(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__66(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__76(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__75(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__69(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__70(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__77(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__76(rest, [], stack, context, line, offset)
+  defp us_date__69(rest, acc, stack, context, line, offset) do
+    us_date__68(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__78(rest, acc, stack, context, line, offset) do
-    us_date__79(rest, [], [acc | stack], context, line, offset)
+  defp us_date__70(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__79(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__71(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__69(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__79(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__72(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__73(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__79(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__72(rest, acc, stack, context, line, offset) do
+    us_date__71(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__79(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__73(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__79(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__74(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__72(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__79(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__77(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__80(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__81(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__81(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__75(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__75(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__76(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp us_date__75(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+    us_date__74(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__76(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__77(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__75(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__78(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__79(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__78(rest, acc, stack, context, line, offset) do
+    us_date__77(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__79(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__80(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__78(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__81(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
         us_date__82(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__72(rest, acc, stack, context, line, offset)
+        us_date__80(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp us_date__82(rest, acc, stack, context, line, offset) do
-    us_date__86(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__82(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__84(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__83(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__85(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__84(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__86(rest, acc, stack, context, line, offset) do
-    us_date__87(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp us_date__87(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__87(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__87(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__87(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__87(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__87(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__85(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__88(rest, user_acc, [acc | stack], context, line, offset) do
+  defp us_date__65(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
-    us_date__89(rest, [] ++ acc, stack, context, line, offset)
+    us_date__83(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp us_date__89(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__83(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__83(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__60(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__83(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
+  defp us_date__60(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        us_date__90(rest, acc, stack, context, line, offset)
+        us_date__84(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__72(rest, acc, stack, context, line, offset)
+        us_date__57(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp us_date__90(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__84(rest, acc, stack, context, line, offset) do
+    us_date__88(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp us_date__91(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__73(rest, [], stack, context, line, offset)
+  defp us_date__86(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__85(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__92(rest, acc, stack, context, line, offset) do
-    case year4__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__93(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__91(rest, acc, stack, context, line, offset)
-    end
+  defp us_date__87(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__86(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__93(rest, acc, stack, context, line, offset) do
-    us_date__97(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__88(rest, acc, stack, context, line, offset) do
+    us_date__89(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp us_date__95(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__94(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__89(rest, acc, stack, context, line, offset) do
+    us_date__106(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp us_date__96(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__95(rest, [], stack, context, line, offset)
+  defp us_date__91(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__92(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp us_date__97(rest, acc, stack, context, line, offset) do
-    us_date__98(rest, [], [acc | stack], context, line, offset)
+  defp us_date__91(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__87(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__98(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__92(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__98(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__93(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__91(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__98(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__98(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__98(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__98(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__96(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__99(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__100(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__100(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__94(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__94(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__95(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp us_date__94(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        us_date__101(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        us_date__91(rest, acc, stack, context, line, offset)
-    end
+    us_date__93(rest, acc, stack, context, line, offset)
   end
 
-  defp us_date__101(rest, acc, stack, context, line, offset) do
-    us_date__105(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__95(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__103(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__102(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__96(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__94(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__104(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+  defp us_date__97(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__98(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__97(rest, acc, stack, context, line, offset) do
+    us_date__96(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__98(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__99(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__97(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__100(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__101(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__100(rest, acc, stack, context, line, offset) do
+    us_date__99(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__101(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__102(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__100(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__103(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__104(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__103(rest, acc, stack, context, line, offset) do
+    us_date__102(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__104(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__105(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
     us_date__103(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__105(rest, acc, stack, context, line, offset) do
-    us_date__106(rest, [], [acc | stack], context, line, offset)
+  defp us_date__106(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__107(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__105(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp us_date__106(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__107(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp us_date__107(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__106(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__107(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__106(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__107(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__106(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__107(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__106(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__107(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__106(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__104(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__107(rest, user_acc, [acc | stack], context, line, offset) do
+  defp us_date__90(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
     us_date__108(rest, [] ++ acc, stack, context, line, offset)
   end
 
   defp us_date__108(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__102(rest, acc ++ previous_acc, stack, context, line, offset)
+    us_date__85(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__102(rest, acc, stack, context, line, offset) do
+  defp us_date__85(rest, acc, stack, context, line, offset) do
     case day__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
         us_date__109(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__91(rest, acc, stack, context, line, offset)
+        us_date__57(rest, acc, stack, context, line, offset)
     end
   end
 
@@ -1737,11 +1538,11 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp us_date__110(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__92(rest, [], stack, context, line, offset)
+    us_date__58(rest, [], stack, context, line, offset)
   end
 
   defp us_date__111(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
         us_date__112(rest, acc, stack, context, line, offset)
 
@@ -1766,24 +1567,12 @@ defmodule DateTimeParser.Combinators do
     us_date__117(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp us_date__117(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__117(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__117(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__117(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
   defp us_date__117(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
     us_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__117(<<", ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__118(rest, acc, stack, context, comb__line, comb__offset + 2)
   end
 
   defp us_date__117(rest, _acc, stack, context, line, offset) do
@@ -1801,7 +1590,7 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp us_date__113(rest, acc, stack, context, line, offset) do
-    case vocal_month__0(rest, acc, [], context, line, offset) do
+    case year4__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
         us_date__120(rest, acc, stack, context, line, offset)
 
@@ -1810,67 +1599,1151 @@ defmodule DateTimeParser.Combinators do
     end
   end
 
-  defp us_date__120(rest, acc, stack, context, line, offset) do
-    us_date__124(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp us_date__120(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp us_date__122(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__121(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp us_date__121(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__111(rest, [], stack, context, line, offset)
   end
 
-  defp us_date__123(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    us_date__122(rest, [], stack, context, line, offset)
-  end
-
-  defp us_date__124(rest, acc, stack, context, line, offset) do
-    us_date__125(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp us_date__125(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__126(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__125(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__126(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__125(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__126(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__125(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__126(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__125(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    us_date__126(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp us_date__125(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    us_date__123(rest, acc, stack, context, line, offset)
-  end
-
-  defp us_date__126(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    us_date__127(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp us_date__127(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    us_date__121(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp us_date__121(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
+  defp us_date__122(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        us_date__128(rest, acc, stack, context, line, offset)
+        us_date__123(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        us_date__110(rest, acc, stack, context, line, offset)
+        us_date__121(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp us_date__128(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp us_date__123(rest, acc, stack, context, line, offset) do
+    us_date__127(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__125(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__124(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__126(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__125(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__127(rest, acc, stack, context, line, offset) do
+    us_date__128(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__128(rest, acc, stack, context, line, offset) do
+    us_date__145(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__130(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__131(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__130(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__126(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__131(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__132(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__130(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__133(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__134(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__133(rest, acc, stack, context, line, offset) do
+    us_date__132(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__134(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__135(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__133(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__136(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__137(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__136(rest, acc, stack, context, line, offset) do
+    us_date__135(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__137(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__138(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__136(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__139(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__140(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__139(rest, acc, stack, context, line, offset) do
+    us_date__138(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__140(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__141(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__139(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__142(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__143(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__142(rest, acc, stack, context, line, offset) do
+    us_date__141(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__143(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__144(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__142(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__145(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__146(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__144(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__146(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__129(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__147(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__147(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__124(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__124(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__148(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__121(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__148(rest, acc, stack, context, line, offset) do
+    us_date__152(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__150(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__149(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__151(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__150(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__152(rest, acc, stack, context, line, offset) do
+    us_date__153(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__153(rest, acc, stack, context, line, offset) do
+    us_date__170(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__155(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__156(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__155(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__151(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__156(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__157(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__155(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__158(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__159(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__158(rest, acc, stack, context, line, offset) do
+    us_date__157(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__159(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__160(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__158(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__161(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__162(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__161(rest, acc, stack, context, line, offset) do
+    us_date__160(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__162(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__163(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__161(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__164(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__165(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__164(rest, acc, stack, context, line, offset) do
+    us_date__163(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__165(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__166(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__164(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__167(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__168(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__167(rest, acc, stack, context, line, offset) do
+    us_date__166(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__168(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__169(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__167(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__170(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__171(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__169(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__171(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__154(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__172(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__172(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__149(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__149(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__173(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__121(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__173(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__174(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__122(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__175(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__176(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__176(rest, acc, stack, context, line, offset) do
+    us_date__180(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__178(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__177(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__179(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__178(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__180(rest, acc, stack, context, line, offset) do
+    us_date__181(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__181(rest, acc, stack, context, line, offset) do
+    us_date__198(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__183(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__184(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__183(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__179(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__184(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__185(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__183(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__186(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__187(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__186(rest, acc, stack, context, line, offset) do
+    us_date__185(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__187(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__188(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__186(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__189(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__190(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__189(rest, acc, stack, context, line, offset) do
+    us_date__188(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__190(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__191(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__189(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__192(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__193(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__192(rest, acc, stack, context, line, offset) do
+    us_date__191(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__193(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__194(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__192(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__195(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__196(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__195(rest, acc, stack, context, line, offset) do
+    us_date__194(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__196(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__197(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__195(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__198(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__199(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__197(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__199(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__182(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__200(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__200(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__177(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__177(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__201(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__201(rest, acc, stack, context, line, offset) do
+    us_date__205(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__203(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__202(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__204(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__203(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__205(rest, acc, stack, context, line, offset) do
+    us_date__206(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__206(rest, acc, stack, context, line, offset) do
+    us_date__223(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__208(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__209(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__208(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__204(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__209(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__210(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__208(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__211(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__212(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__211(rest, acc, stack, context, line, offset) do
+    us_date__210(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__212(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__213(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__211(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__214(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__215(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__214(rest, acc, stack, context, line, offset) do
+    us_date__213(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__215(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__216(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__214(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__217(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__218(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__217(rest, acc, stack, context, line, offset) do
+    us_date__216(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__218(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__219(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__217(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__220(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__221(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__220(rest, acc, stack, context, line, offset) do
+    us_date__219(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__221(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__222(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__220(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__223(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__224(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__222(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__224(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__207(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__225(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__225(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__202(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__202(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__226(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__226(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__227(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__175(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__228(rest, acc, stack, context, line, offset) do
+    case year4__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__229(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__229(rest, acc, stack, context, line, offset) do
+    us_date__233(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__231(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__230(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__232(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__231(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__233(rest, acc, stack, context, line, offset) do
+    us_date__234(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__234(rest, acc, stack, context, line, offset) do
+    us_date__251(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__236(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__237(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__236(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__232(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__237(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__238(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__236(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__239(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__240(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__239(rest, acc, stack, context, line, offset) do
+    us_date__238(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__240(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__241(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__239(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__242(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__243(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__242(rest, acc, stack, context, line, offset) do
+    us_date__241(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__243(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__244(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__242(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__245(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__246(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__245(rest, acc, stack, context, line, offset) do
+    us_date__244(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__246(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__247(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__245(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__248(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__249(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__248(rest, acc, stack, context, line, offset) do
+    us_date__247(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__249(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__250(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__248(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__251(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__252(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__250(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__252(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__235(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__253(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__253(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__230(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__230(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__254(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__254(rest, acc, stack, context, line, offset) do
+    us_date__258(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__256(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__255(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__257(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__256(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__258(rest, acc, stack, context, line, offset) do
+    us_date__259(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__259(rest, acc, stack, context, line, offset) do
+    us_date__276(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__261(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__262(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__261(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__257(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__262(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__263(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__261(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__264(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__265(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__264(rest, acc, stack, context, line, offset) do
+    us_date__263(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__265(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__266(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__264(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__267(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__268(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__267(rest, acc, stack, context, line, offset) do
+    us_date__266(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__268(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__269(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__267(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__270(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__271(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__270(rest, acc, stack, context, line, offset) do
+    us_date__269(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__271(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__272(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__270(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__273(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__274(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__273(rest, acc, stack, context, line, offset) do
+    us_date__272(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__274(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__275(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__273(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__276(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__277(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__275(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__277(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__260(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__260(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__278(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__278(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__255(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__255(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__279(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__279(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__280(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__228(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__281(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__282(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__280(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__282(rest, acc, stack, context, line, offset) do
+    us_date__286(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__284(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__283(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__285(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__284(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__286(rest, acc, stack, context, line, offset) do
+    us_date__287(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__287(rest, acc, stack, context, line, offset) do
+    us_date__304(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__289(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__290(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__289(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__285(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__290(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__291(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__289(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__292(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__293(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__292(rest, acc, stack, context, line, offset) do
+    us_date__291(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__293(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__294(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__292(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__295(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__296(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__295(rest, acc, stack, context, line, offset) do
+    us_date__294(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__296(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__297(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__295(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__298(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__299(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__298(rest, acc, stack, context, line, offset) do
+    us_date__297(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__299(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__300(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__298(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__301(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__302(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__301(rest, acc, stack, context, line, offset) do
+    us_date__300(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__302(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__303(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__301(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__304(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__305(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__303(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__305(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__288(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__288(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__306(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__306(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__283(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__283(rest, acc, stack, context, line, offset) do
+    case vocal_month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__307(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__280(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__307(rest, acc, stack, context, line, offset) do
+    us_date__311(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__309(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__308(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__310(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__309(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__311(rest, acc, stack, context, line, offset) do
+    us_date__312(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp us_date__312(rest, acc, stack, context, line, offset) do
+    us_date__329(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp us_date__314(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__315(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__314(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    us_date__310(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__315(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__316(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__314(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__317(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__318(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__317(rest, acc, stack, context, line, offset) do
+    us_date__316(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__318(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__319(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__317(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__320(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__321(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__320(rest, acc, stack, context, line, offset) do
+    us_date__319(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__321(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__322(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__320(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__323(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__324(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__323(rest, acc, stack, context, line, offset) do
+    us_date__322(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__324(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__325(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__323(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__326(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    us_date__327(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp us_date__326(rest, acc, stack, context, line, offset) do
+    us_date__325(rest, acc, stack, context, line, offset)
+  end
+
+  defp us_date__327(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__328(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    us_date__326(rest, [], stack, context, line, offset)
+  end
+
+  defp us_date__329(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__330(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__328(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__330(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__313(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__313(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    us_date__331(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp us_date__331(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    us_date__308(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp us_date__308(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        us_date__332(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        us_date__280(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp us_date__332(rest, acc, [_, previous_acc | stack], context, line, offset) do
     us_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
@@ -1879,7 +2752,7 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp formal_date__0(rest, acc, stack, context, line, offset) do
-    formal_date__107(
+    formal_date__277(
       rest,
       [],
       [{rest, context, line, offset}, acc | stack],
@@ -1915,236 +2788,160 @@ defmodule DateTimeParser.Combinators do
     formal_date__8(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp formal_date__8(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__8(rest, acc, stack, context, line, offset) do
+    formal_date__25(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp formal_date__8(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__10(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__11(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__8(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__8(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__8(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__9(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__8(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
+  defp formal_date__10(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
     formal_date__6(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__9(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__10(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__10(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__4(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__4(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__11(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = error ->
-        error
-    end
-  end
-
   defp formal_date__11(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
   defp formal_date__12(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__2(rest, [], stack, context, line, offset)
+    formal_date__10(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__13(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__14(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp formal_date__13(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__14(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__12(rest, acc, stack, context, line, offset)
-    end
+    formal_date__12(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__14(rest, acc, stack, context, line, offset) do
-    formal_date__18(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp formal_date__14(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__16(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__15(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__15(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__13(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__17(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+  defp formal_date__16(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__17(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__16(rest, acc, stack, context, line, offset) do
+    formal_date__15(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__17(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__18(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
     formal_date__16(rest, [], stack, context, line, offset)
-  end
-
-  defp formal_date__18(rest, acc, stack, context, line, offset) do
-    formal_date__19(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__19(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp formal_date__19(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
     formal_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__19(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__19(rest, acc, stack, context, line, offset) do
+    formal_date__18(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__19(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__20(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__19(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__20(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__21(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__19(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__19(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__17(rest, acc, stack, context, line, offset)
+  defp formal_date__22(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__23(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__20(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__21(rest, [] ++ acc, stack, context, line, offset)
+  defp formal_date__22(rest, acc, stack, context, line, offset) do
+    formal_date__21(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__21(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__15(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__23(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__15(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__22(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__12(rest, acc, stack, context, line, offset)
-    end
-  end
-
-  defp formal_date__22(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__23(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__13(rest, [], stack, context, line, offset)
-  end
-
-  defp formal_date__24(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__25(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__23(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__24(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__22(rest, [], stack, context, line, offset)
   end
 
   defp formal_date__25(rest, acc, stack, context, line, offset) do
-    formal_date__29(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp formal_date__27(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__26(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__28(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__27(rest, [], stack, context, line, offset)
-  end
-
-  defp formal_date__29(rest, acc, stack, context, line, offset) do
-    formal_date__30(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__30(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__30(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__30(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__30(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__30(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__31(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__30(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__28(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__31(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__32(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__32(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__26(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__26(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__33(rest, acc, stack, context, line, offset)
+        formal_date__26(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__23(rest, acc, stack, context, line, offset)
+        formal_date__24(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__33(rest, acc, stack, context, line, offset) do
-    formal_date__37(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp formal_date__26(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__9(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__35(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__34(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__9(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__27(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp formal_date__36(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__35(rest, [], stack, context, line, offset)
+  defp formal_date__27(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__4(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__37(rest, acc, stack, context, line, offset) do
-    formal_date__38(rest, [], [acc | stack], context, line, offset)
+  defp formal_date__4(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__28(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = error ->
+        error
+    end
   end
 
-  defp formal_date__38(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__28(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__38(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__29(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__2(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__38(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__30(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__31(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__29(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp formal_date__38(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__39(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__31(rest, acc, stack, context, line, offset) do
+    formal_date__35(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  end
+
+  defp formal_date__33(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__32(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__34(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__33(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__35(rest, acc, stack, context, line, offset) do
+    formal_date__36(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__36(rest, acc, stack, context, line, offset) do
+    formal_date__53(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
   defp formal_date__38(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
@@ -2152,580 +2949,428 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp formal_date__38(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__36(rest, acc, stack, context, line, offset)
+    [_, _, acc | stack] = stack
+    formal_date__34(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__39(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__40(rest, [] ++ acc, stack, context, line, offset)
+  defp formal_date__39(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__40(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__34(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__40(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__38(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__34(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__41(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__23(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__41(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__42(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__41(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__41(rest, acc, stack, context, line, offset) do
+    formal_date__40(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__42(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__24(rest, [], stack, context, line, offset)
+  defp formal_date__42(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__43(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__44(rest, acc, stack, context, line, offset)
+  defp formal_date__43(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__41(rest, [], stack, context, line, offset)
+  end
 
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__42(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__44(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__45(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp formal_date__44(rest, acc, stack, context, line, offset) do
-    formal_date__48(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+    formal_date__43(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__46(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__45(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__45(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__47(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__46(rest, [], stack, context, line, offset)
+  defp formal_date__46(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__44(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__48(rest, acc, stack, context, line, offset) do
-    formal_date__49(rest, [], [acc | stack], context, line, offset)
+  defp formal_date__47(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__48(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__49(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__50(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__47(rest, acc, stack, context, line, offset) do
+    formal_date__46(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__49(<<", ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__50(rest, acc, stack, context, comb__line, comb__offset + 2)
+  defp formal_date__48(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__49(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__47(rest, acc, stack, context, line, offset)
+  defp formal_date__49(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__47(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__50(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__51(rest, [] ++ acc, stack, context, line, offset)
+  defp formal_date__50(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__51(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__50(rest, acc, stack, context, line, offset) do
+    formal_date__49(rest, acc, stack, context, line, offset)
   end
 
   defp formal_date__51(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__45(rest, acc ++ previous_acc, stack, context, line, offset)
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__45(rest, acc, stack, context, line, offset) do
-    case year4__0(rest, acc, [], context, line, offset) do
+  defp formal_date__52(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__50(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__53(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__52(rest, acc, stack, context, line, offset)
+        formal_date__54(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__42(rest, acc, stack, context, line, offset)
+        formal_date__52(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__52(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp formal_date__54(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__37(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__37(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__55(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__55(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__32(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__32(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__56(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__29(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__56(rest, acc, [_, previous_acc | stack], context, line, offset) do
     formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__53(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__43(rest, [], stack, context, line, offset)
+  defp formal_date__57(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__30(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__54(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+  defp formal_date__58(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__55(rest, acc, stack, context, line, offset)
+        formal_date__59(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__53(rest, acc, stack, context, line, offset)
+        formal_date__57(rest, acc, stack, context, line, offset)
     end
-  end
-
-  defp formal_date__55(rest, acc, stack, context, line, offset) do
-    formal_date__59(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp formal_date__57(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__56(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__58(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__57(rest, [], stack, context, line, offset)
   end
 
   defp formal_date__59(rest, acc, stack, context, line, offset) do
-    formal_date__60(rest, [], [acc | stack], context, line, offset)
+    formal_date__63(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp formal_date__60(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__61(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__60(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__60(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__60(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__60(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__60(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__61(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__60(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__58(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__61(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__62(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__62(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__56(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__56(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__63(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__53(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__62(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__61(rest, [], stack, context, line, offset)
   end
 
   defp formal_date__63(rest, acc, stack, context, line, offset) do
-    formal_date__67(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
-  end
-
-  defp formal_date__65(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__64(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__66(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__65(rest, [], stack, context, line, offset)
-  end
-
-  defp formal_date__67(rest, acc, stack, context, line, offset) do
-    formal_date__68(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__68(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__68(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__68(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__68(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__68(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__69(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__68(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__66(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__69(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__70(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__70(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__64(rest, acc ++ previous_acc, stack, context, line, offset)
+    formal_date__64(rest, [], [acc | stack], context, line, offset)
   end
 
   defp formal_date__64(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__71(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__53(rest, acc, stack, context, line, offset)
-    end
+    formal_date__81(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp formal_date__71(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__66(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__67(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__72(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__54(rest, [], stack, context, line, offset)
+  defp formal_date__66(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__62(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__73(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__74(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__72(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__67(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__74(rest, acc, stack, context, line, offset) do
-    formal_date__78(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp formal_date__68(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__66(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__76(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__75(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__69(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__70(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__77(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__76(rest, [], stack, context, line, offset)
+  defp formal_date__69(rest, acc, stack, context, line, offset) do
+    formal_date__68(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__78(rest, acc, stack, context, line, offset) do
-    formal_date__79(rest, [], [acc | stack], context, line, offset)
+  defp formal_date__70(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__79(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__71(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__69(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__79(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__72(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__73(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__79(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__72(rest, acc, stack, context, line, offset) do
+    formal_date__71(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__79(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__73(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__79(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__80(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__74(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__72(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__79(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__77(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__80(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__81(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__81(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__75(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__75(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__76(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp formal_date__75(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
+    formal_date__74(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__76(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__77(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__75(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__78(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__79(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__78(rest, acc, stack, context, line, offset) do
+    formal_date__77(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__79(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__80(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__78(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__81(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
         formal_date__82(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__72(rest, acc, stack, context, line, offset)
+        formal_date__80(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__82(rest, acc, stack, context, line, offset) do
-    formal_date__86(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp formal_date__82(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__65(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__84(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__83(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__85(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__84(rest, [], stack, context, line, offset)
-  end
-
-  defp formal_date__86(rest, acc, stack, context, line, offset) do
-    formal_date__87(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__87(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__87(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__87(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__87(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__87(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__88(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__87(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__85(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__88(rest, user_acc, [acc | stack], context, line, offset) do
+  defp formal_date__65(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
-    formal_date__89(rest, [] ++ acc, stack, context, line, offset)
+    formal_date__83(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp formal_date__89(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__83(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__83(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__60(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__83(rest, acc, stack, context, line, offset) do
+  defp formal_date__60(rest, acc, stack, context, line, offset) do
     case day__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__90(rest, acc, stack, context, line, offset)
+        formal_date__84(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__72(rest, acc, stack, context, line, offset)
+        formal_date__57(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__90(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__84(rest, acc, stack, context, line, offset) do
+    formal_date__88(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp formal_date__91(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__73(rest, [], stack, context, line, offset)
+  defp formal_date__86(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__85(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__92(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__93(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__91(rest, acc, stack, context, line, offset)
-    end
+  defp formal_date__87(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__86(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__93(rest, acc, stack, context, line, offset) do
-    formal_date__97(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
+  defp formal_date__88(rest, acc, stack, context, line, offset) do
+    formal_date__89(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp formal_date__95(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__94(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__89(rest, acc, stack, context, line, offset) do
+    formal_date__106(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
   end
 
-  defp formal_date__96(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__95(rest, [], stack, context, line, offset)
+  defp formal_date__91(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__92(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__97(rest, acc, stack, context, line, offset) do
-    formal_date__98(rest, [], [acc | stack], context, line, offset)
+  defp formal_date__91(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__87(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__98(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__92(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__98(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__93(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__91(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__98(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__98(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__98(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__99(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__98(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__96(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__99(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__100(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__100(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__94(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__94(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__95(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
   defp formal_date__94(rest, acc, stack, context, line, offset) do
-    case month__0(rest, acc, [], context, line, offset) do
+    formal_date__93(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__95(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__96(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__94(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__97(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__98(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__97(rest, acc, stack, context, line, offset) do
+    formal_date__96(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__98(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__99(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__97(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__100(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__101(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__100(rest, acc, stack, context, line, offset) do
+    formal_date__99(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__101(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__102(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__100(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__103(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__104(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__103(rest, acc, stack, context, line, offset) do
+    formal_date__102(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__104(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__105(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__103(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__106(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__101(rest, acc, stack, context, line, offset)
+        formal_date__107(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__91(rest, acc, stack, context, line, offset)
-    end
-  end
-
-  defp formal_date__101(rest, acc, stack, context, line, offset) do
-    formal_date__102(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__102(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__103(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__102(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__103(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__102(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__103(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__102(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__103(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__102(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__103(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__102(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__91(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__103(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__104(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__104(rest, acc, stack, context, line, offset) do
-    case year4__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
         formal_date__105(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__91(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__105(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp formal_date__107(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__90(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__90(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__108(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__108(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__85(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__85(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__109(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__57(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__109(rest, acc, [_, previous_acc | stack], context, line, offset) do
     formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__106(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__92(rest, [], stack, context, line, offset)
+  defp formal_date__110(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__58(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__107(rest, acc, stack, context, line, offset) do
-    case day__0(rest, acc, [], context, line, offset) do
+  defp formal_date__111(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__108(rest, acc, stack, context, line, offset)
+        formal_date__112(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__106(rest, acc, stack, context, line, offset)
+        formal_date__110(rest, acc, stack, context, line, offset)
     end
-  end
-
-  defp formal_date__108(rest, acc, stack, context, line, offset) do
-    formal_date__112(
-      rest,
-      [],
-      [{rest, context, line, offset}, acc | stack],
-      context,
-      line,
-      offset
-    )
-  end
-
-  defp formal_date__110(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__109(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__111(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__110(rest, [], stack, context, line, offset)
   end
 
   defp formal_date__112(rest, acc, stack, context, line, offset) do
-    formal_date__113(rest, [], [acc | stack], context, line, offset)
-  end
-
-  defp formal_date__113(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__114(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__113(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__114(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__113(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__114(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__113(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__114(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__113(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__114(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__113(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    formal_date__111(rest, acc, stack, context, line, offset)
-  end
-
-  defp formal_date__114(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    formal_date__115(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp formal_date__115(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__109(rest, acc ++ previous_acc, stack, context, line, offset)
-  end
-
-  defp formal_date__109(rest, acc, stack, context, line, offset) do
-    case vocal_month__0(rest, acc, [], context, line, offset) do
-      {:ok, acc, rest, context, line, offset} ->
-        formal_date__116(rest, acc, stack, context, line, offset)
-
-      {:error, _, _, _, _, _} = _error ->
-        formal_date__106(rest, acc, stack, context, line, offset)
-    end
-  end
-
-  defp formal_date__116(rest, acc, stack, context, line, offset) do
-    formal_date__120(
+    formal_date__116(
       rest,
       [],
       [{rest, context, line, offset}, acc | stack],
@@ -2735,63 +3380,1284 @@ defmodule DateTimeParser.Combinators do
     )
   end
 
-  defp formal_date__118(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__117(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__114(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__113(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__119(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
-    formal_date__118(rest, [], stack, context, line, offset)
+  defp formal_date__115(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__114(rest, [], stack, context, line, offset)
   end
 
-  defp formal_date__120(rest, acc, stack, context, line, offset) do
-    formal_date__121(rest, [], [acc | stack], context, line, offset)
+  defp formal_date__116(rest, acc, stack, context, line, offset) do
+    formal_date__117(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp formal_date__121(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__122(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__117(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__118(rest, acc, stack, context, comb__line, comb__offset + 1)
   end
 
-  defp formal_date__121(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__122(rest, acc, stack, context, comb__line, comb__offset + 1)
+  defp formal_date__117(<<", ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__118(rest, acc, stack, context, comb__line, comb__offset + 2)
   end
 
-  defp formal_date__121(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__122(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__121(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__122(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__121(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    formal_date__122(rest, acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp formal_date__121(rest, _acc, stack, context, line, offset) do
+  defp formal_date__117(rest, _acc, stack, context, line, offset) do
     [acc | stack] = stack
-    formal_date__119(rest, acc, stack, context, line, offset)
+    formal_date__115(rest, acc, stack, context, line, offset)
   end
 
-  defp formal_date__122(rest, user_acc, [acc | stack], context, line, offset) do
+  defp formal_date__118(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
-    formal_date__123(rest, [] ++ acc, stack, context, line, offset)
+    formal_date__119(rest, [] ++ acc, stack, context, line, offset)
   end
 
-  defp formal_date__123(rest, acc, [_, previous_acc | stack], context, line, offset) do
-    formal_date__117(rest, acc ++ previous_acc, stack, context, line, offset)
+  defp formal_date__119(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__113(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp formal_date__117(rest, acc, stack, context, line, offset) do
-    case year__0(rest, acc, [], context, line, offset) do
+  defp formal_date__113(rest, acc, stack, context, line, offset) do
+    case year4__0(rest, acc, [], context, line, offset) do
       {:ok, acc, rest, context, line, offset} ->
-        formal_date__124(rest, acc, stack, context, line, offset)
+        formal_date__120(rest, acc, stack, context, line, offset)
 
       {:error, _, _, _, _, _} = _error ->
-        formal_date__106(rest, acc, stack, context, line, offset)
+        formal_date__110(rest, acc, stack, context, line, offset)
     end
   end
 
-  defp formal_date__124(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp formal_date__120(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__121(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__111(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__122(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__123(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__121(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__123(rest, acc, stack, context, line, offset) do
+    formal_date__127(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__125(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__124(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__126(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__125(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__127(rest, acc, stack, context, line, offset) do
+    formal_date__128(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__128(rest, acc, stack, context, line, offset) do
+    formal_date__145(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__130(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__131(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__130(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__126(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__131(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__132(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__130(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__133(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__134(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__133(rest, acc, stack, context, line, offset) do
+    formal_date__132(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__134(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__135(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__133(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__136(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__137(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__136(rest, acc, stack, context, line, offset) do
+    formal_date__135(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__137(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__138(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__136(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__139(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__140(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__139(rest, acc, stack, context, line, offset) do
+    formal_date__138(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__140(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__141(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__139(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__142(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__143(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__142(rest, acc, stack, context, line, offset) do
+    formal_date__141(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__143(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__144(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__142(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__145(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__146(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__144(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__146(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__129(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__129(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__147(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__147(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__124(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__124(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__148(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__121(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__148(rest, acc, stack, context, line, offset) do
+    formal_date__152(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__150(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__149(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__151(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__150(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__152(rest, acc, stack, context, line, offset) do
+    formal_date__153(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__153(rest, acc, stack, context, line, offset) do
+    formal_date__170(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__155(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__156(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__155(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__151(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__156(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__157(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__155(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__158(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__159(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__158(rest, acc, stack, context, line, offset) do
+    formal_date__157(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__159(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__160(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__158(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__161(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__162(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__161(rest, acc, stack, context, line, offset) do
+    formal_date__160(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__162(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__163(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__161(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__164(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__165(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__164(rest, acc, stack, context, line, offset) do
+    formal_date__163(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__165(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__166(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__164(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__167(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__168(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__167(rest, acc, stack, context, line, offset) do
+    formal_date__166(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__168(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__169(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__167(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__170(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__171(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__169(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__171(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__154(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__154(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__172(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__172(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__149(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__149(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__173(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__121(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__173(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__174(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__122(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__175(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__176(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__176(rest, acc, stack, context, line, offset) do
+    formal_date__180(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__178(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__177(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__179(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__178(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__180(rest, acc, stack, context, line, offset) do
+    formal_date__181(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__181(rest, acc, stack, context, line, offset) do
+    formal_date__198(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__183(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__184(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__183(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__179(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__184(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__185(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__183(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__186(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__187(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__186(rest, acc, stack, context, line, offset) do
+    formal_date__185(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__187(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__188(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__186(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__189(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__190(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__189(rest, acc, stack, context, line, offset) do
+    formal_date__188(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__190(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__191(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__189(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__192(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__193(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__192(rest, acc, stack, context, line, offset) do
+    formal_date__191(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__193(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__194(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__192(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__195(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__196(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__195(rest, acc, stack, context, line, offset) do
+    formal_date__194(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__196(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__197(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__195(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__198(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__199(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__197(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__199(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__182(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__182(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__200(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__200(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__177(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__177(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__201(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__201(rest, acc, stack, context, line, offset) do
+    formal_date__205(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__203(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__202(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__204(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__203(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__205(rest, acc, stack, context, line, offset) do
+    formal_date__206(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__206(rest, acc, stack, context, line, offset) do
+    formal_date__223(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__208(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__209(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__208(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__204(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__209(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__210(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__208(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__211(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__212(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__211(rest, acc, stack, context, line, offset) do
+    formal_date__210(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__212(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__213(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__211(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__214(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__215(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__214(rest, acc, stack, context, line, offset) do
+    formal_date__213(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__215(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__216(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__214(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__217(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__218(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__217(rest, acc, stack, context, line, offset) do
+    formal_date__216(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__218(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__219(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__217(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__220(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__221(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__220(rest, acc, stack, context, line, offset) do
+    formal_date__219(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__221(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__222(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__220(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__223(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__224(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__222(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__224(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__207(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__207(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__225(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__225(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__202(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__202(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__226(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__174(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__226(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__227(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__175(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__228(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__229(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__229(rest, acc, stack, context, line, offset) do
+    formal_date__233(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__231(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__230(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__232(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__231(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__233(rest, acc, stack, context, line, offset) do
+    formal_date__234(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__234(rest, acc, stack, context, line, offset) do
+    formal_date__251(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__236(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__237(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__236(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__232(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__237(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__238(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__236(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__239(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__240(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__239(rest, acc, stack, context, line, offset) do
+    formal_date__238(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__240(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__241(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__239(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__242(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__243(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__242(rest, acc, stack, context, line, offset) do
+    formal_date__241(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__243(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__244(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__242(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__245(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__246(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__245(rest, acc, stack, context, line, offset) do
+    formal_date__244(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__246(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__247(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__245(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__248(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__249(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__248(rest, acc, stack, context, line, offset) do
+    formal_date__247(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__249(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__250(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__248(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__251(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__252(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__250(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__252(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__235(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__235(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__253(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__253(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__230(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__230(rest, acc, stack, context, line, offset) do
+    case month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__254(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__254(rest, acc, stack, context, line, offset) do
+    formal_date__255(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__255(rest, acc, stack, context, line, offset) do
+    formal_date__272(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__257(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__258(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__257(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__227(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__258(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__259(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__257(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__260(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__261(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__260(rest, acc, stack, context, line, offset) do
+    formal_date__259(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__261(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__262(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__260(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__263(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__264(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__263(rest, acc, stack, context, line, offset) do
+    formal_date__262(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__264(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__265(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__263(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__266(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__267(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__266(rest, acc, stack, context, line, offset) do
+    formal_date__265(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__267(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__268(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__266(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__269(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__270(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__269(rest, acc, stack, context, line, offset) do
+    formal_date__268(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__270(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__271(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__269(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__272(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__273(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__271(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__273(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__256(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__256(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__274(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__274(rest, acc, stack, context, line, offset) do
+    case year4__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__275(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__227(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__275(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__276(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__228(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__277(rest, acc, stack, context, line, offset) do
+    case day__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__278(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__276(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__278(rest, acc, stack, context, line, offset) do
+    formal_date__282(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__280(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__279(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__281(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__280(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__282(rest, acc, stack, context, line, offset) do
+    formal_date__283(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__283(rest, acc, stack, context, line, offset) do
+    formal_date__300(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__285(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__286(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__285(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__281(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__286(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__287(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__285(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__288(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__289(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__288(rest, acc, stack, context, line, offset) do
+    formal_date__287(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__289(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__290(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__288(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__291(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__292(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__291(rest, acc, stack, context, line, offset) do
+    formal_date__290(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__292(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__293(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__291(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__294(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__295(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__294(rest, acc, stack, context, line, offset) do
+    formal_date__293(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__295(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__296(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__294(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__297(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__298(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__297(rest, acc, stack, context, line, offset) do
+    formal_date__296(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__298(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__299(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__297(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__300(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__301(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__299(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__301(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__284(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__284(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__302(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__302(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__279(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__279(rest, acc, stack, context, line, offset) do
+    case vocal_month__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__303(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__276(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__303(rest, acc, stack, context, line, offset) do
+    formal_date__307(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__305(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__304(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__306(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__305(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__307(rest, acc, stack, context, line, offset) do
+    formal_date__308(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp formal_date__308(rest, acc, stack, context, line, offset) do
+    formal_date__325(
+      rest,
+      [],
+      [{rest, context, line, offset}, acc | stack],
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp formal_date__310(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__311(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__310(rest, _acc, stack, context, line, offset) do
+    [_, _, acc | stack] = stack
+    formal_date__306(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__311(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__312(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__310(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__313(<<"-", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__314(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__313(rest, acc, stack, context, line, offset) do
+    formal_date__312(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__314(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__315(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__313(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__316(<<"/", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__317(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__316(rest, acc, stack, context, line, offset) do
+    formal_date__315(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__317(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__318(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__316(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__319(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__320(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__319(rest, acc, stack, context, line, offset) do
+    formal_date__318(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__320(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__321(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__319(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__322(<<",", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    formal_date__323(rest, acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp formal_date__322(rest, acc, stack, context, line, offset) do
+    formal_date__321(rest, acc, stack, context, line, offset)
+  end
+
+  defp formal_date__323(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__324(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    formal_date__322(rest, [], stack, context, line, offset)
+  end
+
+  defp formal_date__325(rest, acc, stack, context, line, offset) do
+    case filler_separator__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__326(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__324(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__326(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__309(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__309(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+    formal_date__327(rest, [] ++ acc, stack, context, line, offset)
+  end
+
+  defp formal_date__327(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    formal_date__304(rest, acc ++ previous_acc, stack, context, line, offset)
+  end
+
+  defp formal_date__304(rest, acc, stack, context, line, offset) do
+    case year__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        formal_date__328(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        formal_date__276(rest, acc, stack, context, line, offset)
+    end
+  end
+
+  defp formal_date__328(rest, acc, [_, previous_acc | stack], context, line, offset) do
     formal_date__1(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
@@ -2982,6 +4848,56 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp month__1(rest, acc, _stack, context, line, offset) do
+    {:ok, acc, rest, context, line, offset}
+  end
+
+  defp filler_separator__0(rest, acc, stack, context, line, offset) do
+    filler_separator__1(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp filler_separator__1(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    filler_separator__2(rest, [] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp filler_separator__1(rest, _acc, _stack, context, line, offset) do
+    {:error, "expected string \" \"", rest, context, line, offset}
+  end
+
+  defp filler_separator__2(rest, acc, stack, context, line, offset) do
+    case word__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        filler_separator__3(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = error ->
+        error
+    end
+  end
+
+  defp filler_separator__3(<<" ", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    filler_separator__4(rest, [] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp filler_separator__3(rest, _acc, _stack, context, line, offset) do
+    {:error, "expected string \" \"", rest, context, line, offset}
+  end
+
+  defp filler_separator__4(rest, user_acc, [acc | stack], context, line, offset) do
+    case (case filler_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
+
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        filler_separator__5(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
+  end
+
+  defp filler_separator__5(rest, acc, _stack, context, line, offset) do
     {:ok, acc, rest, context, line, offset}
   end
 
@@ -3199,43 +5115,20 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp day__13(rest, acc, stack, context, line, offset) do
-    day__14(rest, [], [acc | stack], context, line, offset)
+    case ordinal_suffix__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} -> day__14(rest, acc, stack, context, line, offset)
+      {:error, _, _, _, _, _} = _error -> day__12(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp day__14(<<"st", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    day__15(rest, acc, stack, context, comb__line, comb__offset + 2)
-  end
-
-  defp day__14(<<"nd", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    day__15(rest, acc, stack, context, comb__line, comb__offset + 2)
-  end
-
-  defp day__14(<<"rd", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    day__15(rest, acc, stack, context, comb__line, comb__offset + 2)
-  end
-
-  defp day__14(<<"th", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    day__15(rest, acc, stack, context, comb__line, comb__offset + 2)
-  end
-
-  defp day__14(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    day__12(rest, acc, stack, context, line, offset)
-  end
-
-  defp day__15(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
-    day__16(rest, [] ++ acc, stack, context, line, offset)
-  end
-
-  defp day__16(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp day__14(rest, acc, [_, previous_acc | stack], context, line, offset) do
     day__10(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
   defp day__10(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
 
-    day__17(
+    day__15(
       rest,
       Enum.map(user_acc, fn var -> to_integer(var) end) ++ acc,
       stack,
@@ -3245,10 +5138,10 @@ defmodule DateTimeParser.Combinators do
     )
   end
 
-  defp day__17(rest, user_acc, [acc | stack], context, line, offset) do
+  defp day__15(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
 
-    day__18(
+    day__16(
       rest,
       [
         day:
@@ -3264,7 +5157,123 @@ defmodule DateTimeParser.Combinators do
     )
   end
 
-  defp day__18(rest, acc, _stack, context, line, offset) do
+  defp day__16(rest, acc, _stack, context, line, offset) do
+    {:ok, acc, rest, context, line, offset}
+  end
+
+  defp ordinal_suffix__0(rest, acc, stack, context, line, offset) do
+    ordinal_suffix__1(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp ordinal_suffix__1(<<"-ий", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["-ий"] ++ acc, stack, context, comb__line, comb__offset + 5)
+  end
+
+  defp ordinal_suffix__1(<<"-ій", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["-ій"] ++ acc, stack, context, comb__line, comb__offset + 5)
+  end
+
+  defp ordinal_suffix__1(<<".º", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, [".º"] ++ acc, stack, context, comb__line, comb__offset + 3)
+  end
+
+  defp ordinal_suffix__1(<<"ste", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["ste"] ++ acc, stack, context, comb__line, comb__offset + 3)
+  end
+
+  defp ordinal_suffix__1(<<"º.", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["º."] ++ acc, stack, context, comb__line, comb__offset + 3)
+  end
+
+  defp ordinal_suffix__1(<<":a", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, [":a"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<":e", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, [":e"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"de", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["de"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"er", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["er"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"nd", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["nd"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"rd", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["rd"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"st", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["st"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"th", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["th"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"º", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["º"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"è", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["è"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<"ú", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["ú"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  end
+
+  defp ordinal_suffix__1(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["."] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(<<"a", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["a"] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(<<"e", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["e"] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(<<"n", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["n"] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(<<"r", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["r"] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(<<"t", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    ordinal_suffix__2(rest, ["t"] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp ordinal_suffix__1(rest, _acc, _stack, context, line, offset) do
+    {:error, "expected ordinal suffix, such as st in 1st", rest, context, line, offset}
+  end
+
+  defp ordinal_suffix__2(rest, user_acc, [acc | stack], context, line, offset) do
+    case (case ordinal_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
+
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        ordinal_suffix__3(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
+  end
+
+  defp ordinal_suffix__3(rest, acc, _stack, context, line, offset) do
     {:ok, acc, rest, context, line, offset}
   end
 
@@ -3276,112 +5285,14 @@ defmodule DateTimeParser.Combinators do
     vocal_month__2(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp vocal_month__2(
-         <<"september", rest::binary>>,
-         acc,
-         stack,
-         context,
-         comb__line,
-         comb__offset
-       ) do
-    vocal_month__3(rest, ["september"] ++ acc, stack, context, comb__line, comb__offset + 9)
-  end
+  defp vocal_month__2(rest, acc, stack, context, line, offset) do
+    case word__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        vocal_month__3(rest, acc, stack, context, line, offset)
 
-  defp vocal_month__2(<<"november", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["november"] ++ acc, stack, context, comb__line, comb__offset + 8)
-  end
-
-  defp vocal_month__2(<<"february", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["february"] ++ acc, stack, context, comb__line, comb__offset + 8)
-  end
-
-  defp vocal_month__2(<<"december", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["december"] ++ acc, stack, context, comb__line, comb__offset + 8)
-  end
-
-  defp vocal_month__2(<<"october", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["october"] ++ acc, stack, context, comb__line, comb__offset + 7)
-  end
-
-  defp vocal_month__2(<<"january", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["january"] ++ acc, stack, context, comb__line, comb__offset + 7)
-  end
-
-  defp vocal_month__2(<<"august", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["august"] ++ acc, stack, context, comb__line, comb__offset + 6)
-  end
-
-  defp vocal_month__2(<<"march", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["march"] ++ acc, stack, context, comb__line, comb__offset + 5)
-  end
-
-  defp vocal_month__2(<<"april", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["april"] ++ acc, stack, context, comb__line, comb__offset + 5)
-  end
-
-  defp vocal_month__2(<<"sept", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["sept"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_month__2(<<"june", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["june"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_month__2(<<"july", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["july"] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp vocal_month__2(<<"sep", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["sep"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"oct", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["oct"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"nov", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["nov"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"may", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["may"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"mar", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["mar"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"jun", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["jun"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"jul", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["jul"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"jan", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["jan"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"feb", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["feb"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"dec", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["dec"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"aug", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["aug"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(<<"apr", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    vocal_month__3(rest, ["apr"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp vocal_month__2(rest, _acc, _stack, context, line, offset) do
-    {:error, "expected word month either fully spelled or 3-letter abbreviation", rest, context,
-     line, offset}
+      {:error, _, _, _, _, _} = error ->
+        error
+    end
   end
 
   defp vocal_month__3(rest, acc, stack, context, line, offset) do
@@ -3402,16 +5313,19 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp vocal_month__6(rest, user_acc, [acc | stack], context, line, offset) do
-    _ = user_acc
+    case (case month_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
 
-    vocal_month__7(
-      rest,
-      Enum.map(user_acc, fn var -> vocal_month_to_numeric_month(var) end) ++ acc,
-      stack,
-      context,
-      line,
-      offset
-    )
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        vocal_month__7(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
   end
 
   defp vocal_month__7(rest, user_acc, [acc | stack], context, line, offset) do
@@ -5099,69 +7013,44 @@ defmodule DateTimeParser.Combinators do
     time__58(rest, [], [acc | stack], context, line, offset)
   end
 
-  defp time__58(<<"am", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["am"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  defp time__58(rest, acc, stack, context, line, offset) do
+    time__63(rest, [], [{rest, context, line, offset}, acc | stack], context, line, offset)
   end
 
-  defp time__58(<<"a.m", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["a.m"] ++ acc, stack, context, comb__line, comb__offset + 3)
+  defp time__60(rest, acc, stack, context, line, offset) do
+    case unspaced_am_pm__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} ->
+        time__61(rest, acc, stack, context, line, offset)
+
+      {:error, _, _, _, _, _} = _error ->
+        [_, _, acc | stack] = stack
+        time__56(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp time__58(<<"a.m.", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["a.m."] ++ acc, stack, context, comb__line, comb__offset + 4)
+  defp time__61(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    time__59(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp time__58(<<"a_m", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["a_m"] ++ acc, stack, context, comb__line, comb__offset + 3)
+  defp time__62(_, _, [{rest, context, line, offset} | _] = stack, _, _, _) do
+    time__60(rest, [], stack, context, line, offset)
   end
 
-  defp time__58(<<"pm", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["pm"] ++ acc, stack, context, comb__line, comb__offset + 2)
+  defp time__63(rest, acc, stack, context, line, offset) do
+    case spaced_am_pm__0(rest, acc, [], context, line, offset) do
+      {:ok, acc, rest, context, line, offset} -> time__64(rest, acc, stack, context, line, offset)
+      {:error, _, _, _, _, _} = _error -> time__62(rest, acc, stack, context, line, offset)
+    end
   end
 
-  defp time__58(<<"p.m", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["p.m"] ++ acc, stack, context, comb__line, comb__offset + 3)
+  defp time__64(rest, acc, [_, previous_acc | stack], context, line, offset) do
+    time__59(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
-  defp time__58(<<"p.m.", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["p.m."] ++ acc, stack, context, comb__line, comb__offset + 4)
-  end
-
-  defp time__58(<<"p_m", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["p_m"] ++ acc, stack, context, comb__line, comb__offset + 3)
-  end
-
-  defp time__58(<<"a", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["a"] ++ acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp time__58(<<"p", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
-    time__59(rest, ["p"] ++ acc, stack, context, comb__line, comb__offset + 1)
-  end
-
-  defp time__58(rest, _acc, stack, context, line, offset) do
-    [acc | stack] = stack
-    time__56(rest, acc, stack, context, line, offset)
-  end
-
-  defp time__59(<<x0, _::binary>> = rest, _acc, stack, context, line, offset)
-       when x0 === 49 or x0 === 48 or x0 === 115 or x0 === 109 or x0 === 105 or x0 === 101 or
-              x0 === 97 or
-              x0 === 107 or x0 === 122 or x0 === 100 or x0 === 104 or x0 === 119 or x0 === 99 or
-              x0 === 116 or
-              x0 === 112 do
-    [acc | stack] = stack
-    time__56(rest, acc, stack, context, line, offset)
-  end
-
-  defp time__59(rest, acc, stack, context, line, offset) do
-    time__60(rest, acc, stack, context, line, offset)
-  end
-
-  defp time__60(rest, user_acc, [acc | stack], context, line, offset) do
+  defp time__59(rest, user_acc, [acc | stack], context, line, offset) do
     _ = user_acc
 
-    time__61(
+    time__65(
       rest,
       [
         am_pm:
@@ -5177,11 +7066,340 @@ defmodule DateTimeParser.Combinators do
     )
   end
 
-  defp time__61(rest, acc, [_, previous_acc | stack], context, line, offset) do
+  defp time__65(rest, acc, [_, previous_acc | stack], context, line, offset) do
     time__54(rest, acc ++ previous_acc, stack, context, line, offset)
   end
 
   defp time__54(rest, acc, _stack, context, line, offset) do
+    {:ok, acc, rest, context, line, offset}
+  end
+
+  defp unspaced_am_pm__0(rest, acc, stack, context, line, offset) do
+    unspaced_am_pm__1(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp unspaced_am_pm__1(rest, acc, stack, context, line, offset) do
+    unspaced_am_pm__2(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp unspaced_am_pm__2(
+         <<x0::utf8, rest::binary>>,
+         acc,
+         stack,
+         context,
+         comb__line,
+         comb__offset
+       )
+       when x0 === 46 or x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or
+              x0 === 231 or
+              x0 === 233 or (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or
+              x0 === 246 or
+              x0 === 248 or (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or
+              x0 === 269 or
+              x0 === 275 or x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or
+              x0 === 318 or
+              x0 === 322 or x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or
+              x0 === 353 or
+              x0 === 363 or x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or (x0 >= 945 and x0 <= 949) or x0 === 951 or
+              (x0 >= 953 and x0 <= 957) or (x0 >= 959 and x0 <= 966) or x0 === 969 or
+              (x0 >= 973 and x0 <= 974) or (x0 >= 1072 and x0 <= 1092) or
+              (x0 >= 1094 and x0 <= 1095) or
+              x0 === 1098 or x0 === 1100 or (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or
+              (x0 >= 1112 and x0 <= 1113) or x0 === 8000 or x0 === 8016 or x0 === 8020 do
+    unspaced_am_pm__3(
+      rest,
+      [x0] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp unspaced_am_pm__2(rest, _acc, _stack, context, line, offset) do
+    {:error,
+     "expected utf8 codepoint equal to \".\" or equal to \"_\" or in the range \"a\" to \"z\" or in the range \"á\" to \"å\" or equal to \"ç\" or equal to \"é\" or in the range \"ë\" to \"í\" or in the range \"ð\" to \"ñ\" or equal to \"ó\" or equal to \"ö\" or equal to \"ø\" or in the range \"ú\" to \"þ\" or equal to \"ā\" or equal to \"ă\" or equal to \"ą\" or equal to \"č\" or equal to \"ē\" or equal to \"ė\" or equal to \"ě\" or equal to \"ğ\" or equal to \"ī\" or equal to \"ı\" or equal to \"ľ\" or equal to \"ł\" or equal to \"ń\" or equal to \"ő\" or equal to \"ř\" or equal to \"ś\" or equal to \"ş\" or equal to \"š\" or equal to \"ū\" or equal to \"ź\" or equal to \"ž\" or equal to \"ț\" or equal to \"ʼ\" or equal to \"ΐ\" or in the range \"ά\" to \"ί\" or in the range \"α\" to \"ε\" or equal to \"η\" or in the range \"ι\" to \"ν\" or in the range \"ο\" to \"φ\" or equal to \"ω\" or in the range \"ύ\" to \"ώ\" or in the range \"а\" to \"ф\" or in the range \"ц\" to \"ч\" or equal to \"ъ\" or equal to \"ь\" or in the range \"ю\" to \"я\" or equal to \"і\" or in the range \"ј\" to \"љ\" or equal to \"ὀ\" or equal to \"ὐ\" or equal to \"ὔ\"",
+     rest, context, line, offset}
+  end
+
+  defp unspaced_am_pm__3(
+         <<x0::utf8, rest::binary>>,
+         acc,
+         stack,
+         context,
+         comb__line,
+         comb__offset
+       )
+       when x0 === 46 or x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or
+              x0 === 231 or
+              x0 === 233 or (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or
+              x0 === 246 or
+              x0 === 248 or (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or
+              x0 === 269 or
+              x0 === 275 or x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or
+              x0 === 318 or
+              x0 === 322 or x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or
+              x0 === 353 or
+              x0 === 363 or x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or (x0 >= 945 and x0 <= 949) or x0 === 951 or
+              (x0 >= 953 and x0 <= 957) or (x0 >= 959 and x0 <= 966) or x0 === 969 or
+              (x0 >= 973 and x0 <= 974) or (x0 >= 1072 and x0 <= 1092) or
+              (x0 >= 1094 and x0 <= 1095) or
+              x0 === 1098 or x0 === 1100 or (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or
+              (x0 >= 1112 and x0 <= 1113) or x0 === 8000 or x0 === 8016 or x0 === 8020 do
+    unspaced_am_pm__5(
+      rest,
+      [x0] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp unspaced_am_pm__3(rest, acc, stack, context, line, offset) do
+    unspaced_am_pm__4(rest, acc, stack, context, line, offset)
+  end
+
+  defp unspaced_am_pm__5(rest, acc, stack, context, line, offset) do
+    unspaced_am_pm__3(rest, acc, stack, context, line, offset)
+  end
+
+  defp unspaced_am_pm__4(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+
+    unspaced_am_pm__6(
+      rest,
+      [List.to_string(:lists.reverse(user_acc))] ++ acc,
+      stack,
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp unspaced_am_pm__6(rest, user_acc, [acc | stack], context, line, offset) do
+    case (case day_period_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
+
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        unspaced_am_pm__7(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
+  end
+
+  defp unspaced_am_pm__7(rest, acc, _stack, context, line, offset) do
+    {:ok, acc, rest, context, line, offset}
+  end
+
+  defp spaced_am_pm__0(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__1(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp spaced_am_pm__1(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__2(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp spaced_am_pm__2(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or
+              x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    spaced_am_pm__3(
+      rest,
+      [x0] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp spaced_am_pm__2(rest, _acc, _stack, context, line, offset) do
+    {:error,
+     "expected utf8 codepoint equal to \"_\" or in the range \"a\" to \"z\" or in the range \"á\" to \"å\" or equal to \"ç\" or equal to \"é\" or in the range \"ë\" to \"í\" or in the range \"ð\" to \"ñ\" or equal to \"ó\" or equal to \"ö\" or equal to \"ø\" or in the range \"ú\" to \"þ\" or equal to \"ā\" or equal to \"ă\" or equal to \"ą\" or equal to \"č\" or equal to \"ē\" or equal to \"ė\" or equal to \"ě\" or equal to \"ğ\" or equal to \"ī\" or equal to \"ı\" or equal to \"ľ\" or equal to \"ł\" or equal to \"ń\" or equal to \"ő\" or equal to \"ř\" or equal to \"ś\" or equal to \"ş\" or equal to \"š\" or equal to \"ū\" or equal to \"ź\" or equal to \"ž\" or equal to \"ț\" or equal to \"ʼ\" or equal to \"ΐ\" or in the range \"ά\" to \"ί\" or in the range \"α\" to \"ε\" or equal to \"η\" or in the range \"ι\" to \"ν\" or in the range \"ο\" to \"φ\" or equal to \"ω\" or in the range \"ύ\" to \"ώ\" or in the range \"а\" to \"ф\" or in the range \"ц\" to \"ч\" or equal to \"ъ\" or equal to \"ь\" or in the range \"ю\" to \"я\" or equal to \"і\" or in the range \"ј\" to \"љ\" or equal to \"ὀ\" or equal to \"ὐ\" or equal to \"ὔ\"",
+     rest, context, line, offset}
+  end
+
+  defp spaced_am_pm__3(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or
+              x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    spaced_am_pm__5(
+      rest,
+      [x0] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp spaced_am_pm__3(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__4(rest, acc, stack, context, line, offset)
+  end
+
+  defp spaced_am_pm__5(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__3(rest, acc, stack, context, line, offset)
+  end
+
+  defp spaced_am_pm__4(
+         <<". ", x0::utf8, rest::binary>>,
+         acc,
+         stack,
+         context,
+         comb__line,
+         comb__offset
+       )
+       when x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or
+              x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    spaced_am_pm__6(
+      rest,
+      [x0, ". "] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + 2 + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp spaced_am_pm__4(rest, _acc, _stack, context, line, offset) do
+    {:error,
+     "expected string \". \", followed by utf8 codepoint equal to \"_\" or in the range \"a\" to \"z\" or in the range \"á\" to \"å\" or equal to \"ç\" or equal to \"é\" or in the range \"ë\" to \"í\" or in the range \"ð\" to \"ñ\" or equal to \"ó\" or equal to \"ö\" or equal to \"ø\" or in the range \"ú\" to \"þ\" or equal to \"ā\" or equal to \"ă\" or equal to \"ą\" or equal to \"č\" or equal to \"ē\" or equal to \"ė\" or equal to \"ě\" or equal to \"ğ\" or equal to \"ī\" or equal to \"ı\" or equal to \"ľ\" or equal to \"ł\" or equal to \"ń\" or equal to \"ő\" or equal to \"ř\" or equal to \"ś\" or equal to \"ş\" or equal to \"š\" or equal to \"ū\" or equal to \"ź\" or equal to \"ž\" or equal to \"ț\" or equal to \"ʼ\" or equal to \"ΐ\" or in the range \"ά\" to \"ί\" or in the range \"α\" to \"ε\" or equal to \"η\" or in the range \"ι\" to \"ν\" or in the range \"ο\" to \"φ\" or equal to \"ω\" or in the range \"ύ\" to \"ώ\" or in the range \"а\" to \"ф\" or in the range \"ц\" to \"ч\" or equal to \"ъ\" or equal to \"ь\" or in the range \"ю\" to \"я\" or equal to \"і\" or in the range \"ј\" to \"љ\" or equal to \"ὀ\" or equal to \"ὐ\" or equal to \"ὔ\"",
+     rest, context, line, offset}
+  end
+
+  defp spaced_am_pm__6(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when x0 === 95 or (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or
+              x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    spaced_am_pm__8(
+      rest,
+      [x0] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp spaced_am_pm__6(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__7(rest, acc, stack, context, line, offset)
+  end
+
+  defp spaced_am_pm__8(rest, acc, stack, context, line, offset) do
+    spaced_am_pm__6(rest, acc, stack, context, line, offset)
+  end
+
+  defp spaced_am_pm__7(<<".", rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    spaced_am_pm__9(rest, ["."] ++ acc, stack, context, comb__line, comb__offset + 1)
+  end
+
+  defp spaced_am_pm__7(<<rest::binary>>, acc, stack, context, comb__line, comb__offset) do
+    spaced_am_pm__9(rest, [] ++ acc, stack, context, comb__line, comb__offset)
+  end
+
+  defp spaced_am_pm__9(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+
+    spaced_am_pm__10(
+      rest,
+      [List.to_string(:lists.reverse(user_acc))] ++ acc,
+      stack,
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp spaced_am_pm__10(rest, user_acc, [acc | stack], context, line, offset) do
+    case (case day_period_word(rest, user_acc, context, line, offset) do
+            {_, _, _} = res ->
+              res
+
+            {:error, reason} ->
+              {:error, reason}
+          end) do
+      {rest, user_acc, context} when is_list(user_acc) ->
+        spaced_am_pm__11(rest, user_acc ++ acc, stack, context, line, offset)
+
+      {:error, reason} ->
+        {:error, reason, rest, context, line, offset}
+    end
+  end
+
+  defp spaced_am_pm__11(rest, acc, _stack, context, line, offset) do
     {:ok, acc, rest, context, line, offset}
   end
 
@@ -6021,6 +8239,176 @@ defmodule DateTimeParser.Combinators do
   end
 
   defp timezone__1(rest, acc, _stack, context, line, offset) do
+    {:ok, acc, rest, context, line, offset}
+  end
+
+  defp word__0(rest, acc, stack, context, line, offset) do
+    word__1(rest, [], [acc | stack], context, line, offset)
+  end
+
+  defp word__1(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    word__2(rest, [x0] ++ acc, stack, context, comb__line, comb__offset + byte_size(<<x0::utf8>>))
+  end
+
+  defp word__1(rest, _acc, _stack, context, line, offset) do
+    {:error,
+     "expected utf8 codepoint in the range \"a\" to \"z\" or in the range \"á\" to \"å\" or equal to \"ç\" or equal to \"é\" or in the range \"ë\" to \"í\" or in the range \"ð\" to \"ñ\" or equal to \"ó\" or equal to \"ö\" or equal to \"ø\" or in the range \"ú\" to \"þ\" or equal to \"ā\" or equal to \"ă\" or equal to \"ą\" or equal to \"č\" or equal to \"ē\" or equal to \"ė\" or equal to \"ě\" or equal to \"ğ\" or equal to \"ī\" or equal to \"ı\" or equal to \"ľ\" or equal to \"ł\" or equal to \"ń\" or equal to \"ő\" or equal to \"ř\" or equal to \"ś\" or equal to \"ş\" or equal to \"š\" or equal to \"ū\" or equal to \"ź\" or equal to \"ž\" or equal to \"ț\" or equal to \"ʼ\" or equal to \"ΐ\" or in the range \"ά\" to \"ί\" or in the range \"α\" to \"ε\" or equal to \"η\" or in the range \"ι\" to \"ν\" or in the range \"ο\" to \"φ\" or equal to \"ω\" or in the range \"ύ\" to \"ώ\" or in the range \"а\" to \"ф\" or in the range \"ц\" to \"ч\" or equal to \"ъ\" or equal to \"ь\" or in the range \"ю\" to \"я\" or equal to \"і\" or in the range \"ј\" to \"љ\" or equal to \"ὀ\" or equal to \"ὐ\" or equal to \"ὔ\"",
+     rest, context, line, offset}
+  end
+
+  defp word__2(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    word__4(rest, [x0] ++ acc, stack, context, comb__line, comb__offset + byte_size(<<x0::utf8>>))
+  end
+
+  defp word__2(rest, acc, stack, context, line, offset) do
+    word__3(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__4(rest, acc, stack, context, line, offset) do
+    word__2(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__3(rest, acc, stack, context, line, offset) do
+    word__6(rest, [], [{rest, acc, context, line, offset} | stack], context, line, offset)
+  end
+
+  defp word__6(<<"-", x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    word__7(
+      rest,
+      [x0, "-"] ++ acc,
+      stack,
+      context,
+      comb__line,
+      comb__offset + 1 + byte_size(<<x0::utf8>>)
+    )
+  end
+
+  defp word__6(rest, acc, stack, context, line, offset) do
+    word__5(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__7(<<x0::utf8, rest::binary>>, acc, stack, context, comb__line, comb__offset)
+       when (x0 >= 97 and x0 <= 122) or (x0 >= 225 and x0 <= 229) or x0 === 231 or x0 === 233 or
+              (x0 >= 235 and x0 <= 237) or (x0 >= 240 and x0 <= 241) or x0 === 243 or x0 === 246 or
+              x0 === 248 or
+              (x0 >= 250 and x0 <= 254) or x0 === 257 or x0 === 259 or x0 === 261 or x0 === 269 or
+              x0 === 275 or
+              x0 === 279 or x0 === 283 or x0 === 287 or x0 === 299 or x0 === 305 or x0 === 318 or
+              x0 === 322 or
+              x0 === 324 or x0 === 337 or x0 === 345 or x0 === 347 or x0 === 351 or x0 === 353 or
+              x0 === 363 or
+              x0 === 378 or x0 === 382 or x0 === 539 or x0 === 700 or x0 === 912 or
+              (x0 >= 940 and x0 <= 943) or
+              (x0 >= 945 and x0 <= 949) or x0 === 951 or (x0 >= 953 and x0 <= 957) or
+              (x0 >= 959 and x0 <= 966) or x0 === 969 or (x0 >= 973 and x0 <= 974) or
+              (x0 >= 1072 and x0 <= 1092) or (x0 >= 1094 and x0 <= 1095) or x0 === 1098 or
+              x0 === 1100 or
+              (x0 >= 1102 and x0 <= 1103) or x0 === 1110 or (x0 >= 1112 and x0 <= 1113) or
+              x0 === 8000 or
+              x0 === 8016 or x0 === 8020 do
+    word__9(rest, [x0] ++ acc, stack, context, comb__line, comb__offset + byte_size(<<x0::utf8>>))
+  end
+
+  defp word__7(rest, acc, stack, context, line, offset) do
+    word__8(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__9(rest, acc, stack, context, line, offset) do
+    word__7(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__5(_, _, [{rest, acc, context, line, offset} | stack], _, _, _) do
+    word__10(rest, acc, stack, context, line, offset)
+  end
+
+  defp word__8(
+         inner_rest,
+         inner_acc,
+         [{rest, acc, context, line, offset} | stack],
+         inner_context,
+         inner_line,
+         inner_offset
+       ) do
+    _ = {rest, acc, context, line, offset}
+
+    word__6(
+      inner_rest,
+      [],
+      [{inner_rest, inner_acc ++ acc, inner_context, inner_line, inner_offset} | stack],
+      inner_context,
+      inner_line,
+      inner_offset
+    )
+  end
+
+  defp word__10(rest, user_acc, [acc | stack], context, line, offset) do
+    _ = user_acc
+
+    word__11(
+      rest,
+      [List.to_string(:lists.reverse(user_acc))] ++ acc,
+      stack,
+      context,
+      line,
+      offset
+    )
+  end
+
+  defp word__11(rest, acc, _stack, context, line, offset) do
     {:ok, acc, rest, context, line, offset}
   end
 end
